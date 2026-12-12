@@ -26,7 +26,7 @@ OpenPak provides no keys, firmware or games, and never will. Harbor never downlo
 ## Downloads
 
 Releases are published at https://github.com/openpak/harbor/releases, with portable desktop builds for
-Linux x86_64 (`.tar.zst`), Windows x86_64 (`.zip`), and macOS arm64 (`.dmg`) plus two Android ARM64 APKs
+Linux x86_64 & aarch64 (`.tar.zst`), Windows x86_64 (`.zip`), and macOS arm64 (`.dmg`) plus two Android ARM64 APKs
 (legacy for Android 10 and newer, and mainline). Each release asset ships alongside its `.sha256` checksum
 (and `.manifest.json` build manifest for desktop builds). Android builds are signed with a test key.
 macOS builds are ad-hoc signed; on first launch, allow Harbor in Privacy & Security if Gatekeeper prompts.
