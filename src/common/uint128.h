@@ -6,13 +6,16 @@
 
 #pragma once
 
+#include <limits>
 #include <utility>
 
 #ifdef _MSC_VER
 #include <intrin.h>
 #pragma intrinsic(__umulh)
+#ifdef _M_X64
 #pragma intrinsic(_umul128)
 #pragma intrinsic(_udiv128)
+#endif
 #else
 #include <cstring>
 #endif
@@ -23,7 +26,7 @@ namespace Common {
 
 // This function multiplies 2 u64 values and divides it by a u64 value.
 [[nodiscard]] static inline u64 MultiplyAndDivide64(u64 a, u64 b, u64 d) {
-#if defined(_MSC_VER) && !defined(__clang__)
+#if defined(_MSC_VER) && !defined(__clang__) && defined(_M_X64)
     u128 r{};
     r[0] = _umul128(a, b, &r[1]);
     u64 remainder;
@@ -44,8 +47,11 @@ namespace Common {
 // This function multiplies 2 u64 values and produces a u128 value;
 [[nodiscard]] static inline u128 Multiply64Into128(u64 a, u64 b) {
     u128 result;
-#if defined(_MSC_VER) && !defined(__clang__)
+#if defined(_MSC_VER) && !defined(__clang__) && defined(_M_X64)
     result[0] = _umul128(a, b, &result[1]);
+#elif defined(_MSC_VER) && !defined(__clang__) && defined(_M_ARM64)
+    result[0] = a * b;
+    result[1] = __umulh(a, b);
 #else
     unsigned __int128 tmp = a;
     tmp *= b;
@@ -58,7 +64,7 @@ namespace Common {
 #ifdef __SIZEOF_INT128__
     const auto base = static_cast<unsigned __int128>(numerator) << 64ULL;
     return static_cast<u64>(base / divisor);
-#elif defined(_M_X64) || defined(_M_ARM64)
+#elif defined(_M_X64)
     std::array<u64, 2> r = {0, numerator};
     u64 remainder;
 #if _MSC_VER < 1923
