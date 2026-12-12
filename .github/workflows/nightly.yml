@@ -144,7 +144,7 @@ jobs:
               --title "$TITLE (building)" --notes "$notes"
           fi
 
-  # The same Linux tarball and legacy/mainline APKs as the vX.Y.Z release (release.yml).
+  # The same Linux, Windows, macOS desktop builds and legacy/mainline APKs as the vX.Y.Z release (release.yml).
   build:
     name: Build
     needs: [check, prepare]

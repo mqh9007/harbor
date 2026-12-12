@@ -6,7 +6,7 @@ OpenPak's Harbor Emulator.
 | --- | --- |
 | Kind | Emulator |
 | Console | Nintendo Switch |
-| Platforms | Linux x86_64, Android ARM64 |
+| Platforms | Linux x86_64, Windows x86_64, macOS arm64, Android ARM64 |
 | Download | [Releases](https://github.com/openpak/harbor/releases) |
 | Based on | [Eden](https://git.eden-emu.dev/eden-emu/eden), GPL-3.0-or-later |
 | Licence | As upstream, see [LICENSE.txt](LICENSE.txt) |

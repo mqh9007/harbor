@@ -3,6 +3,10 @@
 Only OpenPak's changes are listed; everything else is upstream Eden. `git log` stays the
 source of truth. Tags are `vX.Y.Z`; rc tags never build.
 
+## v0.3.12 — 2026-12-12
+
+- CI/packaging: added portable Windows x86_64 (`.zip`) and macOS arm64 (`.dmg`) release and nightly builds with Harbor icons/branding, dependency audits, SHA-256 checksums, and build manifests (`openpak/prds#199`)
+
 ## v0.3.8 — 2026-11-29
 
 - fsp save transfer: `ArchiveWriter::SetAad` now invalidates any cached meta chunk ciphertext so real firmware `olsc` (which reads chunk 0 during its progress-size pass before calling `SetExportInitialDataAad`) uploads meta bytes whose CMAC matches `GetInitialDataMac` (`openpak/prds#178`); added regression check and `GetDatagramStats` stub in `harbor-openpak-check`

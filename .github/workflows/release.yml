@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: 2026 tobagin
 # SPDX-License-Identifier: AGPL-3.0-only
 
-# Harbor's release: the Linux desktop build and the legacy and mainline APKs, attached to the
-# GitHub release of a pushed vX.Y.Z tag (or of an existing tag, by hand).
+# Harbor's release: Linux, Windows, and macOS desktop builds plus legacy and mainline APKs,
+# attached to the GitHub release of a pushed vX.Y.Z tag (or of an existing tag, by hand).
 #
 # - Builds only on a tag push or a deliberate manual run, never on branch pushes.
 # - One job creates the release; the build legs then attach their files to it.

@@ -13,21 +13,21 @@ SPDX-License-Identifier: GPL-2.0-or-later
     <key>CFBundleDevelopmentRegion</key>
     <string>English</string>
     <key>CFBundleExecutable</key>
-    <string>${EXECUTABLE_NAME}</string>
+    <string>${MACOSX_BUNDLE_EXECUTABLE_NAME}</string>
     <key>CFBundleGetInfoString</key>
     <string></string>
     <key>CFBundleIconFile</key>
-    <string>eden.icns</string>
-    <key>CFBundleIconName</key>
-    <string>eden_liquidglass</string>
+    <string>harbor.icns</string>
     <key>CFBundleIdentifier</key>
-    <string>com.yuzu-emu.yuzu</string> <!-- May be required by 3rd party ext -->
+    <string>org.openpak.harbor</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleLongVersionString</key>
     <string></string>
     <key>CFBundleName</key>
-    <string>eden</string>
+    <string>Harbor</string>
+    <key>CFBundleDisplayName</key>
+    <string>Harbor</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
@@ -63,8 +63,6 @@ SPDX-License-Identifier: GPL-2.0-or-later
     <string>public.app-category.games</string>
     <key>LSRequiresCarbon</key>
     <true/>
-    <key>LSApplicationCategoryType</key>
-    <string>public.app-category.games</string>
 
     <!-- NS -->
     <key>NSPrincipalClass</key>
@@ -76,7 +74,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
         <string>LaunchGameIntent</string>
     </array>
     <key>NSHumanReadableCopyright</key>
-    <string>Copyright 2025 Eden Emulator Project GPL-3.0-or-later</string>
+    <string>Copyright 2026 OpenPak &amp; Eden Emulator Project GPL-3.0-or-later</string>
 
     <!-- UI -->
     <key>UIDesignRequiresCompatibility</key>
@@ -91,7 +89,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
             <string>public.xml</string>
             </array>
             <key>UTTypeIdentifier</key>
-            <string>com.eden-emu.xaml</string>
+            <string>org.openpak.harbor.xaml</string>
             <key>UTTypeTagSpecification</key>
             <dict>
             <key>public.filename-extension</key>
@@ -108,7 +106,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
             <string>public.data</string>
             </array>
             <key>UTTypeIdentifier</key>
-            <string>com.eden-emu.nsp</string>
+            <string>org.openpak.harbor.nsp</string>
             <key>UTTypeTagSpecification</key>
             <dict>
             <key>public.filename-extension</key>
@@ -125,7 +123,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
             <string>public.data</string>
             </array>
             <key>UTTypeIdentifier</key>
-            <string>com.eden-emu.xci</string>
+            <string>org.openpak.harbor.xci</string>
             <key>UTTypeTagSpecification</key>
             <dict>
             <key>public.filename-extension</key>
@@ -142,7 +140,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
             <string>public.data</string>
             </array>
             <key>UTTypeIdentifier</key>
-            <string>com.eden-emu.nca</string>
+            <string>org.openpak.harbor.nca</string>
             <key>UTTypeTagSpecification</key>
             <dict>
             <key>public.filename-extension</key>
@@ -159,7 +157,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
             <string>public.data</string>
             </array>
             <key>UTTypeIdentifier</key>
-            <string>com.eden-emu.nro</string>
+            <string>org.openpak.harbor.nro</string>
             <key>UTTypeTagSpecification</key>
             <dict>
             <key>public.filename-extension</key>
@@ -176,7 +174,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
             <string>public.data</string>
             </array>
             <key>UTTypeIdentifier</key>
-            <string>com.eden-emu.nso</string>
+            <string>org.openpak.harbor.nso</string>
             <key>UTTypeTagSpecification</key>
             <dict>
             <key>public.filename-extension</key>
