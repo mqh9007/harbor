@@ -19,6 +19,7 @@
 
 #include "core/hle/service/set/setting_formats/system_settings.h"
 #include "core/openpak/secret_store.h"
+#include "frontend_common/firmware_manager.h"
 #include "harbor_setup/chime.h"
 #include "harbor_setup/device_check.h"
 #include "harbor_setup/driver_catalog.h"
@@ -548,6 +549,19 @@ static void TestInputStore(const std::filesystem::path& dir) {
           "input: another device's binding is left alone");
 }
 
+static void TestSupportedFirmware() {
+    Check(FirmwareManager::IsSupportedHarborFirmware("22.5.0"), "firmware: 22.5.0 is supported");
+    Check(FirmwareManager::IsSupportedHarborFirmware("23.0.0"), "firmware: 23.0.0 is supported");
+    Check(FirmwareManager::IsSupportedHarborFirmware("23.0.1"), "firmware: 23.0.1 is supported");
+    Check(FirmwareManager::IsSupportedHarborFirmware("23.5.0"), "firmware: 23.5.0 is supported");
+    Check(FirmwareManager::IsSupportedHarborFirmware("23.6.0"), "firmware: 23.6.0 is supported");
+    Check(!FirmwareManager::IsSupportedHarborFirmware("22.4.0"), "firmware: 22.4.0 warns");
+    Check(!FirmwareManager::IsSupportedHarborFirmware("23.0.2"), "firmware: 23.0.2 warns");
+    Check(!FirmwareManager::IsSupportedHarborFirmware("23.5.1"), "firmware: 23.5.1 warns");
+    Check(!FirmwareManager::IsSupportedHarborFirmware("23.6.1"), "firmware: 23.6.1 warns");
+    Check(!FirmwareManager::IsSupportedHarborFirmware(""), "firmware: empty string warns");
+}
+
 int main() {
     const char* tmp = std::getenv("TMPDIR");
     const auto dir = std::filesystem::path(tmp ? tmp : ".") / "harbor-setup-selftest";
@@ -559,6 +573,7 @@ int main() {
     TestResume();
     TestDeviceCheck();
     TestKeysCheck();
+    TestSupportedFirmware();
     TestDriverCatalog();
     TestDriverDownloads();
     TestFlow(dir);

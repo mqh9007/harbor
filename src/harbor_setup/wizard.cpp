@@ -553,16 +553,16 @@ void Wizard::ChooseFirmwareFile() {
                     EndWork();
                     if (!result.ok) {
                         ShowStatus(result.error, Tone::Bad);
-                    } else if (result.version == FirmwareManager::HarborFirmwareVersion) {
+                    } else if (FirmwareManager::IsSupportedHarborFirmware(result.version)) {
                         firmware_pending = result.version;
                         ShowStatus("Firmware " + result.version +
                                        " found. Select Install to put it on the console.",
                                    Tone::Ok);
                     } else {
                         firmware_pending = result.version;
-                        ShowStatus("Firmware " + result.version + " found. Harbor is developed against " +
-                                       std::string(FirmwareManager::HarborFirmwareVersion) + ", so " +
-                                       result.version +
+                        ShowStatus("Firmware " + result.version + " found. Harbor supports " +
+                                       std::string(FirmwareManager::HarborSupportedFirmwareLabel) +
+                                       ", so " + result.version +
                                        " may not reach HOME. You can install it anyway.",
                                    Tone::Warn);
                     }
@@ -606,15 +606,16 @@ void Wizard::ChooseFirmwareFolder() {
                         ShowStatus(result.error, Tone::Bad);
                     } else {
                         firmware_pending = result.version;
-                        const bool developed = result.version == FirmwareManager::HarborFirmwareVersion;
-                        ShowStatus(developed ? "Firmware " + result.version +
+                        const bool supported =
+                            FirmwareManager::IsSupportedHarborFirmware(result.version);
+                        ShowStatus(supported ? "Firmware " + result.version +
                                                    " found. Select Install to put it on the console."
                                              : "Firmware " + result.version +
-                                                   " found. Harbor is developed against " +
-                                                   std::string(FirmwareManager::HarborFirmwareVersion) +
+                                                   " found. Harbor supports " +
+                                                   std::string(FirmwareManager::HarborSupportedFirmwareLabel) +
                                                    ", so " + result.version +
                                                    " may not reach HOME. You can install it anyway.",
-                                   developed ? Tone::Ok : Tone::Warn);
+                                   supported ? Tone::Ok : Tone::Warn);
                     }
                     Notify();
                 });

@@ -17,8 +17,8 @@ setup is complete, the console keeps the theme selected in its own settings.
 You must supply everything copyrighted yourself, from your own console:
 
 - `prod.keys` dumped from your Switch.
-- Firmware dumped from your Switch, as a zip or folder of NCA files. Firmware 23.0.1 is the tested version on
-  desktop and 22.5.0 on Android.
+- Firmware dumped from your Switch, as a zip or folder of NCA files. Supported firmware versions are
+  22.5.0, 23.0.0, 23.0.1, 23.5.0, and 23.6.0 (other versions may still be installed with a warning).
 - Your own legally dumped games, plus any updates and DLC.
 
 OpenPak provides no keys, firmware or games, and never will. Harbor never downloads any.

@@ -3,6 +3,10 @@
 Only OpenPak's changes are listed; everything else is upstream Eden. `git log` stays the
 source of truth. Tags are `vX.Y.Z`; rc tags never build.
 
+## v0.3.14 — 2026-12-12
+
+- Setup wizard: accept firmware `22.5.0`, `23.0.0`, `23.0.1`, `23.5.0`, and `23.6.0` cleanly without a version warning (other versions remain installable with a warning) (`openpak/prds#204`)
+
 ## v0.3.13 — 2026-12-12
 
 - CI/packaging: completed and verified portable desktop release builds across all platforms — Linux `x86_64` & `aarch64` (`.tar.zst`), Windows `x86_64` & `arm64` (`.zip`), macOS `arm64` (`.dmg`), and Android (`legacy` & `mainline` APKs) — with Harbor icons/branding, dependency audits, SHA-256 checksums, build manifests, and native smoke tests (`openpak/prds#199`)

@@ -109,8 +109,29 @@ inline std::pair<Service::Set::FirmwareVersionFormat, Result> GetFirmwareVersion
 
 // TODO(crueter): GET AS STRING
 
-/// The firmware Harbor is developed against. Others may be installed, with a warning.
+/// The primary firmware Harbor is developed against.
 inline constexpr std::string_view HarborFirmwareVersion = "23.0.1";
+
+/// Firmware versions Harbor accepts cleanly without a warning. Others may still be installed with a warning.
+inline constexpr std::array<std::string_view, 5> HarborSupportedFirmwareVersions = {
+    "22.5.0",
+    "23.0.0",
+    "23.0.1",
+    "23.5.0",
+    "23.6.0",
+};
+
+inline constexpr std::string_view HarborSupportedFirmwareLabel =
+    "22.5.0, 23.0.0, 23.0.1, 23.5.0 or 23.6.0";
+
+constexpr bool IsSupportedHarborFirmware(std::string_view version) {
+    for (const auto supported : HarborSupportedFirmwareVersions) {
+        if (version == supported) {
+            return true;
+        }
+    }
+    return false;
+}
 
 /// The HOME menu program, which a console session boots.
 inline constexpr u64 QLaunchProgramId = 0x0100000000001000ULL;

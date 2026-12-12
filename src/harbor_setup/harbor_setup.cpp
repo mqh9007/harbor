@@ -64,7 +64,7 @@ Readiness CheckReadiness() {
         } else if (firmware.present && !firmware.has_qlaunch) {
             readiness.firmware_problem = "The installed firmware " + firmware.version +
                                          " has no HOME menu (qlaunch). Install firmware " +
-                                         std::string(FirmwareManager::HarborFirmwareVersion) + ".";
+                                         std::string(FirmwareManager::HarborSupportedFirmwareLabel) + ".";
         }
     }
     readiness.record_completed = LoadRecord(RecordPath()).completed;
