@@ -66,7 +66,7 @@ using ProcedureRules::Stage;
 
 constexpr std::size_t NicknameSize = 0x21;
 // acc:su 211 maps this much of the caller's transfer memory as the procedure's work area.
-constexpr u32 MinimumWorkMemorySize = 0x22000;
+[[maybe_unused]] constexpr u32 MinimumWorkMemorySize = 0x22000;
 
 struct Suspended {
     std::string verifier;

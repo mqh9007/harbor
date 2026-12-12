@@ -104,24 +104,6 @@ if (MSVC AND NOT CXX_CLANG)
         /external:anglebrackets # Treats all headers included by #include <header>, where the header file is enclosed in angle brackets (< >), as external headers
         /external:W0            # Sets the default warning level to 0 for external headers, effectively disabling warnings for them.
 
-        /we4062 # Enumerator 'identifier' in a switch of enum 'enumeration' is not handled
-        /we4189 # 'identifier': local variable is initialized but not referenced
-        /we4265 # 'class': class has virtual functions, but destructor is not virtual
-        /we4388 # 'expression': signed/unsigned mismatch
-        /we4389 # 'operator': signed/unsigned mismatch
-        /we4456 # Declaration of 'identifier' hides previous local declaration
-        /we4457 # Declaration of 'identifier' hides function parameter
-        /we4458 # Declaration of 'identifier' hides class member
-        /we4459 # Declaration of 'identifier' hides global declaration
-        /we4505 # 'function': unreferenced local function has been removed
-        /we4547 # 'operator': operator before comma has no effect; expected operator with side-effect
-        /we4549 # 'operator1': operator before comma has no effect; did you intend 'operator2'?
-        /we4555 # Expression has no effect; expected expression with side-effect
-        /we4826 # Conversion from 'type1' to 'type2' is sign-extended. This may cause unexpected runtime behavior.
-        /we5038 # data member 'member1' will be initialized after data member 'member2'
-        /we5233 # explicit lambda capture 'identifier' is not used
-        /we5245 # 'function': unreferenced function with internal linkage has been removed
-
         /wd4100 # 'identifier': unreferenced formal parameter
         /wd4324 # 'struct_name': structure was padded due to __declspec(align())
         /wd4201 # nonstandard extension used : nameless struct/union
@@ -131,6 +113,28 @@ if (MSVC AND NOT CXX_CLANG)
         /Gy                         # Enable function level linking
         /GR-                        # Disable run time type information
     )
+
+    if (ENABLE_WERROR)
+        add_compile_options(
+            /we4062 # Enumerator 'identifier' in a switch of enum 'enumeration' is not handled
+            /we4189 # 'identifier': local variable is initialized but not referenced
+            /we4265 # 'class': class has virtual functions, but destructor is not virtual
+            /we4388 # 'expression': signed/unsigned mismatch
+            /we4389 # 'operator': signed/unsigned mismatch
+            /we4456 # Declaration of 'identifier' hides previous local declaration
+            /we4457 # Declaration of 'identifier' hides function parameter
+            /we4458 # Declaration of 'identifier' hides class member
+            /we4459 # Declaration of 'identifier' hides global declaration
+            /we4505 # 'function': unreferenced local function has been removed
+            /we4547 # 'operator': operator before comma has no effect; expected operator with side-effect
+            /we4549 # 'operator1': operator before comma has no effect; did you intend 'operator2'?
+            /we4555 # Expression has no effect; expected expression with side-effect
+            /we4826 # Conversion from 'type1' to 'type2' is sign-extended. This may cause unexpected runtime behavior.
+            /we5038 # data member 'member1' will be initialized after data member 'member2'
+            /we5233 # explicit lambda capture 'identifier' is not used
+            /we5245 # 'function': unreferenced function with internal linkage has been removed
+        )
+    endif()
 
     if (NOT CXX_CLANG)
         add_compile_options(
@@ -170,7 +174,7 @@ else()
             $<$<COMPILE_LANGUAGE:C,CXX>:-Wshadow>
             $<$<COMPILE_LANGUAGE:C,CXX>:-Wunused>
             # Some compilers could particularly misbehave :)
-            $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-error-all>)
+            $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-error>)
     endif()
     add_compile_options(
         $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-attributes>
