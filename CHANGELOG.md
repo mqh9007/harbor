@@ -3,9 +3,14 @@
 Only OpenPak's changes are listed; everything else is upstream Eden. `git log` stays the
 source of truth. Tags are `vX.Y.Z`; rc tags never build.
 
+## v0.3.13 — 2026-12-12
+
+- CI/packaging: completed and verified portable desktop release builds across all platforms — Linux `x86_64` & `aarch64` (`.tar.zst`), Windows `x86_64` & `arm64` (`.zip`), macOS `arm64` (`.dmg`), and Android (`legacy` & `mainline` APKs) — with Harbor icons/branding, dependency audits, SHA-256 checksums, build manifests, and native smoke tests (`openpak/prds#199`)
+- Portability fixes: macOS Clang/LP64/Darwin socket & CoreGraphics link fixes, MSVC x64/ARM64 macro/intrinsics/runtime (`/MD`) and dynarmic ARM64 fixes
+
 ## v0.3.12 — 2026-12-12
 
-- CI/packaging: added portable Linux aarch64 (`.tar.zst`), Windows x86_64 & arm64 (`.zip`), and macOS arm64 (`.dmg`) release and nightly builds with Harbor icons/branding, dependency audits, SHA-256 checksums, and build manifests (`openpak/prds#199`)
+- CI/packaging: initial portable Linux aarch64, Windows x86_64 & arm64, and macOS arm64 release workflow scaffolding (`openpak/prds#199`)
 
 ## v0.3.8 — 2026-11-29
 
