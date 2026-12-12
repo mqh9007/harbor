@@ -137,7 +137,7 @@ std::shared_ptr<OpenPak::SecretStore> CreatePlatformSecretStore() {
     // protection keychain answers errSecMissingEntitlement; the login keychain then keeps them.
     auto store = std::make_shared<KeychainSecretStore>(true);
     constexpr std::string_view probe = "harbor-keychain-probe";
-    const bool works = store->Store(probe, "probe") && store->Load(probe) == "probe";
+    const bool works = store->Store(probe, "probe") && store->Load(probe, nullptr) == "probe";
     store->Erase(probe);
     if (works) {
         return store;
