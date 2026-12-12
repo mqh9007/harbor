@@ -156,12 +156,12 @@ if (NOT ANDROID)
         set(HARBOR_SETUP_CORE_GROUP core frontend_common video_core audio_core hid_core)
     endif()
     add_executable(harbor_setup_run run_main.cpp vma_impl.cpp)
-    target_link_libraries(harbor_setup_run PRIVATE harbor_setup ${HARBOR_SETUP_CORE_GROUP})
+    target_link_libraries(harbor_setup_run PRIVATE harbor_setup ${HARBOR_SETUP_CORE_GROUP} ${PLATFORM_LIBRARIES})
 
     # The allocator's header is third-party code, not held to Eden's warnings-as-errors.
     set_source_files_properties(vma_impl.cpp PROPERTIES COMPILE_OPTIONS -w)
 
     # harbor_setup_selftest: the flow, record, checks and driver filter, without a window.
     add_executable(harbor_setup_selftest selftest.cpp vma_impl.cpp)
-    target_link_libraries(harbor_setup_selftest PRIVATE harbor_setup ${HARBOR_SETUP_CORE_GROUP})
+    target_link_libraries(harbor_setup_selftest PRIVATE harbor_setup ${HARBOR_SETUP_CORE_GROUP} ${PLATFORM_LIBRARIES})
 endif()

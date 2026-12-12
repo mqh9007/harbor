@@ -22,6 +22,11 @@
 #include "core/hle/service/sm/sm.h"
 #include "core/internal_network/network.h"
 
+// Windows <winbase.h> (via winsock2/network.h) defines GetCurrentTime() as GetTickCount().
+#ifdef GetCurrentTime
+#undef GetCurrentTime
+#endif
+
 namespace Service::Glue::Time {
 
 static s64 CalendarTimeToEpoch(Service::PSC::Time::CalendarTime calendar) {
