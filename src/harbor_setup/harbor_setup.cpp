@@ -16,6 +16,11 @@
 #include "harbor_setup/view.h"
 #include "harbor_setup/wizard.h"
 
+#ifdef _WIN32
+#include <SDL3/SDL_system.h>
+#include <windows.h>
+#endif
+
 // The text font (Noto Sans, OFL-1.1), embedded by CMake.
 extern const unsigned char harbor_setup_font[];
 extern const std::size_t harbor_setup_font_size;
@@ -24,6 +29,17 @@ namespace HarborSetup {
 
 namespace {
 Wizard* active_wizard = nullptr; // only touched on the wizard's own thread
+
+#ifdef _WIN32
+bool SDLCALL SuppressF10MenuHook(void*, MSG* msg) {
+    if ((msg->message == WM_SYSKEYDOWN || msg->message == WM_SYSKEYUP) && msg->wParam == VK_F10) {
+        // On Windows, F10 as a system key makes DefWindowProc send WM_SYSCOMMAND(SC_KEYMENU) and
+        // enter a blocking modal menu loop that freezes SDL3's event and render loop.
+        msg->message = (msg->message == WM_SYSKEYDOWN) ? WM_KEYDOWN : WM_KEYUP;
+    }
+    return true;
+}
+#endif
 } // namespace
 
 void RequestBack() {
@@ -106,6 +122,14 @@ int RunWizard(Host& host) {
             LOG_ERROR(Frontend, "harbor: Borealis did not start");
             return 1;
         }
+#ifdef _WIN32
+        struct ClearWinHook {
+            ~ClearWinHook() {
+                SDL_SetWindowsMessageHook(nullptr, nullptr);
+            }
+        } clear_win_hook;
+        SDL_SetWindowsMessageHook(SuppressF10MenuHook, nullptr);
+#endif
         brls::Application::createWindow("Harbor setup");
         brls::Application::loadFontFromMemory(brls::FONT_REGULAR,
                                               const_cast<unsigned char*>(harbor_setup_font),

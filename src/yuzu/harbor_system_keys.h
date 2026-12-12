@@ -3,8 +3,10 @@
 
 #pragma once
 
+#include <memory>
 #include <QObject>
 
+class QAbstractNativeEventFilter;
 class QTimer;
 class QWidget;
 
@@ -25,6 +27,7 @@ class InputSubsystem;
 class HarborSystemKeys final : public QObject {
 public:
     explicit HarborSystemKeys(InputCommon::InputSubsystem& input_subsystem, QObject* parent);
+    ~HarborSystemKeys() override;
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -46,4 +49,7 @@ private:
     bool wake_armed{};
     bool paused_for_sleep{};
     bool waking{};
+#ifdef _WIN32
+    std::unique_ptr<QAbstractNativeEventFilter> native_filter;
+#endif
 };

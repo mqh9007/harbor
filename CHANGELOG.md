@@ -3,6 +3,13 @@
 Only OpenPak's changes are listed; everything else is upstream Eden. `git log` stays the
 source of truth. Tags are `vX.Y.Z`; rc tags never build.
 
+## v0.3.15 — 2026-12-12
+
+- Windows onboarding F10 freeze (`openpak/prds#205`):
+  - Suppressed Win32 `WM_SYSKEYDOWN`/`WM_SYSKEYUP` (`VK_F10`) → `WM_SYSCOMMAND(SC_KEYMENU)` modal menu freezes in both the Harbor setup wizard (`SDL_SetWindowsMessageHook`) and the Qt6 console window (`QAbstractNativeEventFilter`), and kept the disabled 0-height `QMenuBar` hidden after leaving fullscreen.
+  - Prevented `F10` (`ForceTerminateApplication`) from killing Switch initial setup (`AppletId::Starter`, `0100000000001012`) mid-onboarding.
+  - Explicitly start desktop consoles in handheld mode (with handheld controller attached) before Switch initial setup completes, overriding Eden's desktop `Docked` default so onboarding doesn't stall on "remove the console from the dock".
+
 ## v0.3.14 — 2026-12-12
 
 - Setup wizard: accept firmware `22.5.0`, `23.0.0`, `23.0.1`, `23.5.0`, and `23.6.0` cleanly without a version warning (other versions remain installable with a warning) (`openpak/prds#204`)

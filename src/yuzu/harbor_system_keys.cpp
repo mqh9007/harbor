@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 tobagin
 // SPDX-License-Identifier: AGPL-3.0-only
 
+#include <QAbstractNativeEventFilter>
 #include <QCoreApplication>
 #include <QKeyEvent>
 #include <QTimer>
@@ -17,6 +18,10 @@
 #include "video_core/host_screen.h"
 #include "yuzu/harbor_system_keys.h"
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 namespace {
 
 using VirtualButton = InputCommon::VirtualGamepad::VirtualButton;
@@ -30,11 +35,42 @@ constexpr int PauseDelayMs = 150;
 // Player 1 and Handheld; the firmware's button poller listens on both.
 constexpr std::size_t PlayerPorts[] = {0, 8};
 
+#ifdef _WIN32
+class WinSysMenuFilter final : public QAbstractNativeEventFilter {
+public:
+    bool nativeEventFilter(const QByteArray& event_type, void* message,
+                           qintptr* result) override {
+        if (event_type != "windows_generic_MSG" && event_type != "windows_dispatcher_MSG") {
+            return false;
+        }
+        auto* const msg = static_cast<MSG*>(message);
+        if (msg->message == WM_SYSCOMMAND && (msg->wParam & 0xFFF0) == SC_KEYMENU &&
+            msg->lParam == 0) {
+            // Bare F10 / Alt system-menu activation enters Windows' blocking modal menu loop on
+            // Harbor's menu-less console window. Keep Alt+Space and Alt+F4 (SC_CLOSE) untouched.
+            if (result != nullptr) {
+                *result = 0;
+            }
+            return true;
+        }
+        if ((msg->message == WM_SYSKEYDOWN || msg->message == WM_SYSKEYUP) &&
+            msg->wParam == VK_F10) {
+            msg->message = (msg->message == WM_SYSKEYDOWN) ? WM_KEYDOWN : WM_KEYUP;
+        }
+        return false;
+    }
+};
+#endif
+
 } // namespace
 
 HarborSystemKeys::HarborSystemKeys(InputCommon::InputSubsystem& input_subsystem_, QObject* parent)
     : QObject(parent), input_subsystem{input_subsystem_} {
     QCoreApplication::instance()->installEventFilter(this);
+#ifdef _WIN32
+    native_filter = std::make_unique<WinSysMenuFilter>();
+    QCoreApplication::instance()->installNativeEventFilter(native_filter.get());
+#endif
 
     power_hold = new QTimer(this);
     power_hold->setSingleShot(true);
@@ -57,6 +93,14 @@ HarborSystemKeys::HarborSystemKeys(InputCommon::InputSubsystem& input_subsystem_
         QMetaObject::invokeMethod(this, [this, dimmed] { ApplyDim(dimmed); },
                                   Qt::QueuedConnection);
     });
+}
+
+HarborSystemKeys::~HarborSystemKeys() {
+#ifdef _WIN32
+    if (native_filter && QCoreApplication::instance() != nullptr) {
+        QCoreApplication::instance()->removeNativeEventFilter(native_filter.get());
+    }
+#endif
 }
 
 // idle's dimming, drawn by the presenter over the console's picture (video_core/host_screen):

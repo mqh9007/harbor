@@ -630,6 +630,10 @@ void WindowSystem::ForceTerminateApplicationLocked() {
                              "menu is running");
         return;
     }
+    if (m_application->applet_id == AppletId::Starter) {
+        LOG_INFO(Service_AM, "am: force-terminate ignored: initial setup (starter) is running");
+        return;
+    }
 
     std::scoped_lock lk{m_application->lock};
     if (m_application->process_released || m_application->process_exiting) {

@@ -3686,8 +3686,9 @@ void MainWindow::HideFullscreen() {
             show();
         }
 
-        statusBar()->setVisible(ui->action_Show_Status_Bar->isChecked());
-        ui->menubar->show();
+        // Harbor keeps Eden's menu bar and status bar hidden permanently (see constructor).
+        statusBar()->hide();
+        ui->menubar->hide();
     } else {
         if (UsingExclusiveFullscreen()) {
             render_window->showNormal();
