@@ -24,6 +24,7 @@
 
 #ifndef _WIN32
 #include <arpa/inet.h>
+#include <fcntl.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <sys/resource.h>
@@ -577,6 +578,22 @@ httplib::Headers Bearer(const std::string& token) {
 }
 
 #ifndef _WIN32
+int OpenNonBlockingTcpSocket() {
+#if defined(SOCK_NONBLOCK) && defined(SOCK_CLOEXEC)
+    return socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+#else
+    const int fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd >= 0) {
+        fcntl(fd, F_SETFD, FD_CLOEXEC);
+        const int flags = fcntl(fd, F_GETFL, 0);
+        if (flags >= 0) {
+            fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+        }
+    }
+    return fd;
+#endif
+}
+
 /// What httplib hides behind "Could not establish connection": the process' open descriptors
 /// against its limit, and the errno of one plain non-blocking connect to the console server (the
 /// ROG 3 lost every new connection mid-session while the Wi-Fi stayed up; descriptor exhaustion,
@@ -607,7 +624,7 @@ void LogConnectFailure() {
         addr.sin_family = AF_INET;
         addr.sin_port = htons(static_cast<std::uint16_t>(endpoint.port));
         if (inet_pton(AF_INET, endpoint.host.c_str(), &addr.sin_addr) == 1) {
-            const int fd = socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+            const int fd = OpenNonBlockingTcpSocket();
             if (fd < 0) {
                 probe = fmt::format("socket(): {}", std::strerror(errno));
             } else {
@@ -636,7 +653,7 @@ void LogConnectFailure() {
         addr.sin_family = AF_INET;
         addr.sin_port = htons(443);
         inet_pton(AF_INET, "1.1.1.1", &addr.sin_addr);
-        const int fd = socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+        const int fd = OpenNonBlockingTcpSocket();
         if (fd >= 0) {
             int rc = connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr));
             int err = rc == 0 ? 0 : errno;

@@ -90,6 +90,7 @@ std::mutex g_notes_mutex;
 std::vector<std::string> g_notes;
 bool g_logger_ready = false;
 
+#ifndef _WIN32
 void Note(std::string line) {
     {
         std::scoped_lock lk{g_notes_mutex};
@@ -100,6 +101,7 @@ void Note(std::string line) {
     }
     LOG_INFO(Common, "{}", line);
 }
+#endif
 
 void LoadHostIdentity() {
     if (g_host_identity_set) {
@@ -743,12 +745,14 @@ void WritePartial(int sig, siginfo_t* info, void* raw_context) {
 constexpr const char* FaultDumpName = "native-fault.txt";
 std::atomic<int> g_fault_fd{-1};
 
+#if defined(__linux__) && (defined(__aarch64__) || defined(__x86_64__))
 void WriteRegister(RawOut& out, const char* name, u64 value) {
     out.Str(name);
     out.Str("=");
     out.Hex(value);
     out.Str(" ");
 }
+#endif
 
 /// Reads `size` bytes of this process's memory without faulting (false when unreadable).
 bool SafeRead(uintptr_t address, void* to, std::size_t size) {
@@ -1004,6 +1008,7 @@ void StartRecordingLocked() {
     g_recording.store(true);
 }
 
+#ifndef _WIN32
 std::atomic<int>& CrumbFd() {
     static std::atomic<int> fd{-1};
     return fd;
@@ -1012,7 +1017,6 @@ std::atomic<int>& CrumbFd() {
 /// The last run's breadcrumbs (written synchronously) go to the log; the file then starts again
 /// for this run.
 void OpenCrumbsLocked() {
-#ifndef _WIN32
     if (CrumbFd().load() >= 0) {
         return;
     }
@@ -1037,8 +1041,8 @@ void OpenCrumbsLocked() {
     if (fd >= 0) {
         CrumbFd() = fd;
     }
-#endif
 }
+#endif
 
 /// The last process's fault dumps go to the log; then the file is opened, empty, for this one.
 void PrepareFaultDumpLocked() {
