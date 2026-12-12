@@ -1,18 +1,19 @@
 # SPDX-FileCopyrightText: 2026 tobagin
 # SPDX-License-Identifier: AGPL-3.0-only
 #
-# Packages a self-contained, portable Windows x86_64 Harbor bundle from a
+# Packages a self-contained, portable Windows (x86_64 or arm64) Harbor bundle from a
 # CMake build's bin/ directory:
 #   - Verifies harbor.exe exists and no unbranded eden*.exe, PDBs, or proprietary keys/firmware ship
 #   - Bundles app-local MSVC runtime DLLs (when present) and audits DLL imports via dumpbin
-#   - Produces harbor-<tag>-windows-x86_64.zip, .sha256, and .manifest.json
+#   - Produces harbor-<tag>-windows-<arch>.zip, .sha256, and .manifest.json
 
 param(
     [Parameter(Mandatory = $true)][string]$BuildBinDir,
     [Parameter(Mandatory = $true)][string]$OutDir,
     [Parameter(Mandatory = $true)][string]$Tag,
     [Parameter(Mandatory = $true)][string]$CommitSha,
-    [Parameter(Mandatory = $true)][string]$Version
+    [Parameter(Mandatory = $true)][string]$Version,
+    [string]$Arch = "x86_64"
 )
 
 $ErrorActionPreference = "Stop"
@@ -56,8 +57,9 @@ try {
 
     # 2. Bundle app-local MSVC runtime DLLs so Harbor launches on fresh Windows installs
     $BundledCrt = @()
+    $CrtArchDir = if ($Arch -eq "arm64") { "arm64" } else { "x64" }
     if ($env:VCToolsRedistDir) {
-        $CrtDirs = Get-ChildItem -Path (Join-Path $env:VCToolsRedistDir "x64") -Directory -Filter "Microsoft.VC*.CRT" -ErrorAction SilentlyContinue
+        $CrtDirs = Get-ChildItem -Path (Join-Path $env:VCToolsRedistDir $CrtArchDir) -Directory -Filter "Microsoft.VC*.CRT" -ErrorAction SilentlyContinue
         foreach ($crtDir in $CrtDirs) {
             foreach ($dllName in @(
                 "vcruntime140.dll",
@@ -130,9 +132,9 @@ try {
     }
 
     # 5. Create portable ZIP archive
-    $Asset = "harbor-$Tag-windows-x86_64.zip"
-    $ShaFile = "harbor-$Tag-windows-x86_64.sha256"
-    $ManifestFile = "harbor-$Tag-windows-x86_64.manifest.json"
+    $Asset = "harbor-$Tag-windows-$Arch.zip"
+    $ShaFile = "harbor-$Tag-windows-$Arch.sha256"
+    $ManifestFile = "harbor-$Tag-windows-$Arch.manifest.json"
     $AssetPath = Join-Path $OutAbs $Asset
     if (Test-Path -LiteralPath $AssetPath) {
         Remove-Item -Force -LiteralPath $AssetPath
@@ -174,7 +176,7 @@ try {
     $Manifest = [ordered]@{
         generated_utc            = [DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
         project                  = "openpak/harbor"
-        platform                 = "windows-x86_64"
+        platform                 = "windows-$Arch"
         tag                      = $Tag
         version                  = $Version
         git_commit               = $CommitSha

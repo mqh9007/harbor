@@ -158,8 +158,8 @@ bool ArchiveWriter::SetDivisionCount(int count) {
     for (int n = 0; n < count; ++n) {
         const std::size_t length_blocks =
             base + (static_cast<std::size_t>(n) >= static_cast<std::size_t>(count) - longer ? 1 : 0);
-        const std::size_t length =
-            std::min(length_blocks * DivisionAlignment, total - std::min(at, total));
+        const std::size_t length = std::min<std::size_t>(
+            length_blocks * static_cast<std::size_t>(DivisionAlignment), total - std::min(at, total));
         slices.emplace_back(at, length);
         at += length;
     }

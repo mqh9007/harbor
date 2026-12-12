@@ -5,7 +5,7 @@ source of truth. Tags are `vX.Y.Z`; rc tags never build.
 
 ## v0.3.12 — 2026-12-12
 
-- CI/packaging: added portable Linux aarch64 (`.tar.zst`), Windows x86_64 (`.zip`), and macOS arm64 (`.dmg`) release and nightly builds with Harbor icons/branding, dependency audits, SHA-256 checksums, and build manifests (`openpak/prds#199`)
+- CI/packaging: added portable Linux aarch64 (`.tar.zst`), Windows x86_64 & arm64 (`.zip`), and macOS arm64 (`.dmg`) release and nightly builds with Harbor icons/branding, dependency audits, SHA-256 checksums, and build manifests (`openpak/prds#199`)
 
 ## v0.3.8 — 2026-11-29
 
