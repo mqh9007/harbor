@@ -26,6 +26,11 @@ on:
         description: 'Build everything; no release, no signing, nothing attached'
         type: boolean
         default: false
+      platforms:
+        description: 'Platforms to build: all, or comma-separated subset of linux,windows,macos,android'
+        required: false
+        type: string
+        default: 'all'
 
 permissions:
   contents: write
@@ -82,3 +87,4 @@ jobs:
       ref: ${{ inputs.tag || github.sha }}
       version: ${{ inputs.tag || github.ref_name }}
       dry_run: ${{ inputs.dry_run || false }}
+      platforms: ${{ inputs.platforms || 'all' }}

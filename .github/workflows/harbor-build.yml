@@ -47,6 +47,11 @@ on:
         required: false
         type: boolean
         default: false
+      platforms:
+        description: 'Platforms to build: all, or comma-separated subset of linux,windows,macos,android'
+        required: false
+        type: string
+        default: 'all'
 
 permissions:
   contents: write
@@ -59,6 +64,7 @@ env:
 jobs:
   linux:
     name: Build linux ${{ matrix.arch }}
+    if: inputs.platforms == 'all' || contains(inputs.platforms, 'linux')
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 360
     strategy:
@@ -184,6 +190,7 @@ jobs:
 
   windows:
     name: Build windows ${{ matrix.arch }}
+    if: inputs.platforms == 'all' || contains(inputs.platforms, 'windows')
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 360
     strategy:
@@ -323,6 +330,7 @@ jobs:
 
   macos:
     name: Build macos
+    if: inputs.platforms == 'all' || contains(inputs.platforms, 'macos')
     runs-on: macos-26
     timeout-minutes: 360
     env:
@@ -418,6 +426,7 @@ jobs:
 
   android:
     name: Build ${{ matrix.flavor }}
+    if: inputs.platforms == 'all' || contains(inputs.platforms, 'android')
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     strategy:

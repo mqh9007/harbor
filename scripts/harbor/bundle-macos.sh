@@ -99,7 +99,7 @@ check_macho_deps() {
         bad="${bad}${target} -> ${dep}"$'\n'
         ;;
     esac
-  done < <(otool -L "$target" | tail -n +2 | awk '{print $1}')
+  done < <(otool -L "$target" | awk '/^\t/ {print $1}')
   if [ -n "$bad" ]; then
     echo "ERROR: non-portable dynamic library reference(s) detected:" >&2
     printf '%s' "$bad" >&2
