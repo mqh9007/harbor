@@ -115,7 +115,7 @@ void ChooseDll(QWidget* parent, std::function<void(std::function<void()>)> chang
                                    ec);
         result = ec ? LosslessStatus::UnreadableFile : VideoCore::FrameGen::BuildShaderCache();
         if (result != LosslessStatus::Ok) {
-            void(VideoCore::FrameGen::RemoveInstalledLosslessDll());
+            static_cast<void>(VideoCore::FrameGen::RemoveInstalledLosslessDll());
         }
         LOG_INFO(Frontend, "harbor: Lossless.dll {}", result == LosslessStatus::Ok ? "installed" : "rejected");
     });
@@ -126,7 +126,7 @@ void ChooseDll(QWidget* parent, std::function<void(std::function<void()>)> chang
 
 void RemoveDll(std::function<void(std::function<void()>)> change_dll, std::function<void()> save) {
     change_dll([] {
-        void(VideoCore::FrameGen::RemoveInstalledLosslessDll());
+        static_cast<void>(VideoCore::FrameGen::RemoveInstalledLosslessDll());
         LOG_INFO(Frontend, "harbor: Lossless.dll removed");
     });
     Settings::values.frame_gen.SetValue(false);

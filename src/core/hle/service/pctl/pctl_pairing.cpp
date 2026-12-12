@@ -29,6 +29,11 @@
 #include "core/openpak/session.h"
 #include "core/openpak/session_detail.h"
 
+// Windows <processenv.h> (via httplib.h in session_detail.h) defines SearchPath as SearchPathW.
+#ifdef SearchPath
+#undef SearchPath
+#endif
+
 namespace Service::PCTL {
 
 namespace {

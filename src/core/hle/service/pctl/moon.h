@@ -22,6 +22,11 @@
 #include <utility>
 #include <vector>
 
+// Windows <processenv.h> defines SearchPath as SearchPathW.
+#ifdef SearchPath
+#undef SearchPath
+#endif
+
 namespace Service::PCTL::Moon {
 
 inline constexpr std::string_view Host = "api-lp1.pctl.srv.nintendo.net";
