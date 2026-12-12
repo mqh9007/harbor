@@ -201,6 +201,10 @@ void ProfileManager::RemoveAllProfiles()
 }
 
 /// Helper function to register a user to the system
+#if defined(_MSC_VER) && !defined(__clang__) && defined(_M_ARM64)
+// Work around MSVC 14.52 ARM64 optimizer ICE (C1001 in Utc/p2/main.cpp) on u128 -> std::array<u8, 16>.
+#pragma optimize("", off)
+#endif
 std::array<u8, 0x10> ProfileManager::ImageId(std::span<const u8> image) {
     std::array<u8, 0x10> id{};
     if (!image.empty()) {
@@ -210,6 +214,9 @@ std::array<u8, 0x10> ProfileManager::ImageId(std::span<const u8> image) {
     }
     return id;
 }
+#if defined(_MSC_VER) && !defined(__clang__) && defined(_M_ARM64)
+#pragma optimize("", on)
+#endif
 
 Result ProfileManager::AddUser(const ProfileInfo& user) {
     if (!AddToProfiles(user)) {
