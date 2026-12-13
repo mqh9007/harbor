@@ -15,6 +15,8 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <charconv>
+#include <fstream>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
@@ -25,6 +27,7 @@
 #include <fmt/ranges.h>
 
 #include "common/logging.h"
+#include "core/hle/service/sockets/relay_proof.h"
 #include "common/socket_types.h"
 #include "core/core.h"
 #include "core/hle/kernel/k_process.h"
@@ -2488,6 +2491,62 @@ bool BSD_USA::RunSelfCheck() {
                   std::memcmp(message.data(), payload.data(), payload.size()) == 0 &&
                   from.size() == SockAddrInSize,
               "the parked recv is woken by data from the other process");
+    }
+    // Optional loopback-only check. Run both proofs on the very guest sockets
+    // that then exchange data. Never load a grant during normal gameplay.
+    if (const char* path = std::getenv("HARBOR_RELAY_CHECK_FILE"); path && *path) {
+        const auto verify = [&]() {
+            std::ifstream input{path};
+            unsigned int port{};
+            if (!(input >> port) || port == 0 || port > 65535) {
+                return false;
+            }
+            const auto target = v4(loopback, static_cast<u16>(port));
+            const auto receive = [&](DescriptorTable& table, s32 fd, std::vector<u8>& bytes) {
+                ParkSlot slot;
+                std::vector<u8> from;
+                for (int attempt = 0; attempt < 250; ++attempt) {
+                    const auto result = OpRecv(table, fd, 0, bytes, &from, slot);
+                    if (result) {
+                        return result->first == static_cast<s32>(bytes.size()) && from == target;
+                    }
+                    std::this_thread::sleep_for(DeferralHeartbeat);
+                }
+                return false;
+            };
+            const auto prove = [&](DescriptorTable& table, s32 fd) {
+                RelayProof::Key key{};
+                std::string hex;
+                if (!(input >> hex) || hex.size() != key.size() * 2) {
+                    return false;
+                }
+                for (size_t i = 0; i < key.size(); ++i) {
+                    const auto* start = hex.data() + i * 2;
+                    const auto result = std::from_chars(start, start + 2, key[i], 16);
+                    if (result.ec != std::errc{} || result.ptr != start + 2) {
+                        return false;
+                    }
+                }
+                const auto hello = RelayProof::Make(key);
+                std::vector<u8> challenge(37);
+                if (!hello || OpSend(table, fd, 0, *hello, target).first != 37 ||
+                    !receive(table, fd, challenge)) {
+                    return false;
+                }
+                const auto reply = RelayProof::Make(key, challenge);
+                return reply && OpSend(table, fd, 0, *reply, target).first == 37;
+            };
+            if (!prove(*a, fa) || !prove(*b, fb)) {
+                return false;
+            }
+            const std::array<u8, 2> data{'o', 'p'};
+            std::vector<u8> bytes(data.size());
+            return OpSend(*a, fa, 0, data, target).first == 2 && receive(*b, fb, bytes) &&
+                   std::equal(data.begin(), data.end(), bytes.begin()) &&
+                   OpSend(*b, fb, 0, data, target).first == 2 && receive(*a, fa, bytes) &&
+                   std::equal(data.begin(), data.end(), bytes.begin());
+        };
+        check(verify(), "authenticated loopback pair relay on guest UDP descriptors");
     }
     check(b->Remove(fb) && !b->Get(fb) && a->Get(fa) != nullptr,
           "closing fd 0 in one process leaves the other's fd 0 open");

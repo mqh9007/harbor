@@ -1139,6 +1139,7 @@ add_library(core STATIC
     hle/service/sm/sm_controller.cpp
     hle/service/sm/sm_controller.h
     hle/service/sockets/bsd.cpp
+    hle/service/sockets/relay_proof.h
     hle/service/sockets/bsd.h
     hle/service/sockets/bsd_ip_redirect.h
     hle/service/sockets/nsd.cpp
@@ -1371,4 +1372,10 @@ if (NOT ANDROID)
     add_executable(harbor_content_cache_selftest EXCLUDE_FROM_ALL
         ../tests/core/file_sys/content_cache.cpp)
     target_link_libraries(harbor_content_cache_selftest PRIVATE core frontend_common video_core)
+endif()
+
+if (NOT ANDROID)
+    add_executable(harbor_relay_selftest EXCLUDE_FROM_ALL
+        ../tests/core/relay_selftest.cpp)
+    target_link_libraries(harbor_relay_selftest PRIVATE core frontend_common video_core network)
 endif()
