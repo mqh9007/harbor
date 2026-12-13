@@ -3,7 +3,7 @@
 Only OpenPak's changes are listed; everything else is upstream Eden. `git log` stays the
 source of truth. Tags are `vX.Y.Z`; rc tags never build.
 
-## v0.3.18 — 2026-12-13
+## v0.3.19 — 2026-12-13
 
 - Runtime controller selection & Windows config save fix (`openpak/prds#214`):
   - Fixed a Windows crash (`std::filesystem::filesystem_error`) in `ISystemSettingsServer::StoreSettingsFile` caused by an unguarded `std::filesystem::rename` during back-to-back NAND settings saves triggered by `RefreshTime()`; `StoreSettingsFile` now uses `std::error_code` with transient retry on sharing locks.

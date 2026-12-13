@@ -102,7 +102,11 @@ HarborMenu::HarborMenu(QWidget* window_, InputCommon::InputSubsystem& input_, Ho
     // A known pad that connects gets its saved mapping back: a look once a second, on the GUI
     // thread, where the input configuration changes.
     auto* pads = new QTimer(window);
-    QObject::connect(pads, &QTimer::timeout, window, [this] { HarborSetup::CheckControllers(*this); });
+    QObject::connect(pads, &QTimer::timeout, window, [this] {
+        if (!HarborSetup::MenuIsOpen()) {
+            HarborSetup::CheckControllers(*this);
+        }
+    });
     pads->start(1000);
 }
 

@@ -769,7 +769,13 @@ std::vector<Common::ParamPackage> MenuHost::InputDevices() {
 }
 
 void CheckControllers(MenuHost& host) {
-    if (!host.System().IsPoweredOn() || MenuIsOpen()) {
+    if (!host.System().IsPoweredOn()) {
+        return;
+    }
+    // Skip while any controller is in configuration mode (e.g. Harbor Menu or input dialog open)
+    // so the GUI-thread timer never races with live mapping edits on the menu thread.
+    if (const auto* p1 = host.System().HIDCore().GetEmulatedControllerByIndex(0);
+        p1 && p1->IsConfiguring()) {
         return;
     }
     // What each player was on at the last look: a new device, port or player is a connect.
