@@ -5,9 +5,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include <algorithm>
-#include <mutex>
+#include <chrono>
 #include <cstring>
 #include <fstream>
+#include <mutex>
+#include <thread>
 
 #include "common/assert.h"
 #include "common/fs/file.h"
@@ -489,9 +491,21 @@ bool ISystemSettingsServer::StoreSettingsFile(std::filesystem::path& path, auto&
     }
     file.close();
 
-    std::filesystem::rename(settings_tmp_file, settings_base.replace_extension("dat"));
+    const auto settings_dat_file = settings_base.replace_extension("dat");
+    std::error_code ec;
+    for (int attempt = 0; attempt < 5; ++attempt) {
+        ec.clear();
+        std::filesystem::rename(settings_tmp_file, settings_dat_file, ec);
+        if (!ec) {
+            return true;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
 
-    return true;
+    LOG_ERROR(Service_SET, "Failed to rename {} to {}: {}",
+              Common::FS::PathToUTF8String(settings_tmp_file),
+              Common::FS::PathToUTF8String(settings_dat_file), ec.message());
+    return false;
 }
 
 Result ISystemSettingsServer::SetLanguageCode(LanguageCode language_code) {

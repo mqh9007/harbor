@@ -3,6 +3,13 @@
 Only OpenPak's changes are listed; everything else is upstream Eden. `git log` stays the
 source of truth. Tags are `vX.Y.Z`; rc tags never build.
 
+## v0.3.18 — 2026-12-13
+
+- Runtime controller selection & Windows config save fix (`openpak/prds#214`):
+  - Fixed a Windows crash (`std::filesystem::filesystem_error`) in `ISystemSettingsServer::StoreSettingsFile` caused by an unguarded `std::filesystem::rename` during back-to-back NAND settings saves triggered by `RefreshTime()`; `StoreSettingsFile` now uses `std::error_code` with transient retry on sharing locks.
+  - Stopped `HarborMenu`'s `save_config` hook from running `ApplySettings()` / `RefreshTime()` when saving controller/display/audio edits (preventing Harbor from crashing before `qt-config.ini` was written while `harbor-input.json` already saved), and made `MainWindow::OnSaveConfig()` persist `qt-config.ini` before calling `ApplySettings()`.
+  - Fixed a GUI/menu thread race in `CheckControllers()` while the Harbor Menu is open, batched `InputMapping::Apply()` into a single `ReloadInput()` per controller instead of 52, and populated default motion mappings when selecting a controller.
+
 ## v0.3.17 — 2026-12-13
 
 - Windows boot/onboarding OOM crash fix (`openpak/prds#213`):

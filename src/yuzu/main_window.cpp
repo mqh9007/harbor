@@ -600,7 +600,16 @@ MainWindow::MainWindow(bool has_broken_vulkan)
                     }
                 },
             .exit = [this] { close(); },
-            .save_config = [this] { OnSaveConfig(); },
+            .save_config =
+                [this] {
+                    // Harbor Menu edits display/audio/controller settings (never timezone or custom
+                    // RTC), so persist qt-config.ini directly without triggering RefreshTime() and
+                    // its repeated NAND settings.dat rewrites.
+                    config->SaveAllValues();
+                    if (QtCommon::system->IsPoweredOn()) {
+                        QtCommon::system->GPU().Renderer().RefreshBaseSettings();
+                    }
+                },
             .joycons =
                 [this](bool detached) {
                     const bool applied = HarborSetJoyconsDetached(detached);
@@ -3562,8 +3571,8 @@ void MainWindow::OnExit() {
 }
 
 void MainWindow::OnSaveConfig() {
-    QtCommon::system->ApplySettings();
     config->SaveAllValues();
+    QtCommon::system->ApplySettings();
 }
 
 void MainWindow::ErrorDisplayDisplayError(QString error_code, QString error_text) {

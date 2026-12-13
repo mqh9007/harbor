@@ -163,7 +163,7 @@ public:
 private:
     Common::ParamPackage ButtonParam(int player, int button) const;
     Common::ParamPackage StickParam(int player, int stick) const;
-    void Apply(int player, const InputStore::Profile& profile);
+    void Apply(int player, const InputStore::Profile& profile, const InputDevice* device = nullptr);
     std::optional<InputStore::Profile> Defaults(const InputDevice& device) const;
 
     MenuHost& host;

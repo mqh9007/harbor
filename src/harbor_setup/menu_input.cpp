@@ -417,18 +417,32 @@ std::string InputMapping::DeviceName(int player) const {
     return device ? device->name : std::string{"Not set"};
 }
 
-void InputMapping::Apply(int player, const InputStore::Profile& profile) {
+void InputMapping::Apply(int player, const InputStore::Profile& profile,
+                         const InputDevice* device) {
+    const auto motions =
+        device && device->params.Get("engine", "") != "keyboard"
+            ? host.Input().GetMotionMappingForDevice(device->params)
+            : InputCommon::MotionMapping{};
     for (const auto index : Indices(player)) {
         auto* controller = host.System().HIDCore().GetEmulatedControllerByIndex(index);
         if (!controller) {
             continue;
         }
         for (int i = 0; i < NativeButton::NumButtons; i++) {
-            controller->SetButtonParam(i, Common::ParamPackage{profile.buttons[i]});
+            controller->SetButtonParam(i, Common::ParamPackage{profile.buttons[i]}, false);
         }
         for (int i = 0; i < NativeAnalog::NumAnalogs; i++) {
-            controller->SetStickParam(i, Common::ParamPackage{profile.analogs[i]});
+            controller->SetStickParam(i, Common::ParamPackage{profile.analogs[i]}, false);
         }
+        if (device) {
+            for (int i = 0; i < Settings::NativeMotion::NumMotions; i++) {
+                controller->SetMotionParam(i, Common::ParamPackage{}, false);
+            }
+            for (const auto& [motion_index, param] : motions) {
+                controller->SetMotionParam(motion_index, param, false);
+            }
+        }
+        controller->ReloadInput();
     }
 }
 
@@ -467,7 +481,7 @@ void InputMapping::UseDevice(int player, const InputDevice& device) {
         for (auto& param : moved.analogs) {
             param = RetargetParam(param, device.params);
         }
-        Apply(player, moved);
+        Apply(player, moved, &device);
         LOG_INFO(Frontend, "harbor: player {} uses a controller with its saved mapping", player + 1);
         Commit(player);
         return;
@@ -476,7 +490,7 @@ void InputMapping::UseDevice(int player, const InputDevice& device) {
     if (!defaults) {
         return;
     }
-    Apply(player, *defaults);
+    Apply(player, *defaults, &device);
     LOG_INFO(Frontend, "harbor: player {} uses a controller with its default mapping", player + 1);
     Commit(player);
 }
@@ -490,7 +504,7 @@ void InputMapping::RestoreDefaults(int player) {
     if (!defaults) {
         return;
     }
-    Apply(player, *defaults);
+    Apply(player, *defaults, &*device);
     LOG_INFO(Frontend, "harbor: player {} mapping restored to the controller's defaults", player + 1);
     // Commit stores the defaults as the controller's saved mapping too.
     Commit(player);
@@ -679,7 +693,7 @@ bool InputMapping::ApplySaved(int player) {
     if (!differs) {
         return false;
     }
-    Apply(player, wanted);
+    Apply(player, wanted, &*device);
     Commit(player);
     LOG_INFO(Frontend, "harbor: player {}: a known controller came back, its saved mapping is applied",
              player + 1);
@@ -755,7 +769,7 @@ std::vector<Common::ParamPackage> MenuHost::InputDevices() {
 }
 
 void CheckControllers(MenuHost& host) {
-    if (!host.System().IsPoweredOn()) {
+    if (!host.System().IsPoweredOn() || MenuIsOpen()) {
         return;
     }
     // What each player was on at the last look: a new device, port or player is a connect.
