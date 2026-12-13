@@ -1376,6 +1376,7 @@ endif()
 
 if (NOT ANDROID)
     add_executable(harbor_relay_selftest EXCLUDE_FROM_ALL
-        ../tests/core/relay_selftest.cpp)
+        ../tests/core/relay_selftest.cpp
+        ../harbor_setup/vma_impl.cpp)
     target_link_libraries(harbor_relay_selftest PRIVATE core frontend_common video_core network)
 endif()
