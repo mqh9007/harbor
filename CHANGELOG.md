@@ -3,6 +3,10 @@
 Only OpenPak's changes are listed; everything else is upstream Eden. `git log` stays the
 source of truth. Tags are `vX.Y.Z`; rc tags never build.
 
+## v0.3.20 — 2026-12-13
+
+- Added developer checks for authenticated multiplayer relay paths and an optional lab build for testing with OpenPak. Standard builds keep the experimental broker disabled. This release does not enable NAT F gameplay.
+
 ## v0.3.19 — 2026-12-13
 
 - Runtime controller selection & Windows config save fix (`openpak/prds#214`):
