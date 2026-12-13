@@ -657,19 +657,172 @@ void DrawFrame() {
 }
 
 bool hud_shown = false;
+bool hud_dirty = false;
 
-/// The FPS line on the console's screen while the menu is closed (desktop): white text with a
-/// shadow at the top left, on an otherwise clear picture laid over the console's.
+struct HudSnapshot {
+    std::optional<std::string> text;
+    std::optional<HudPopover> popover;
+    int width = 0;
+    int height = 0;
+    bool operator==(const HudSnapshot&) const = default;
+};
+std::optional<HudSnapshot> last_hud;
+
+/// Draws a sleek translucent popover card in the bottom-right corner of the console screen.
+void DrawPopoverCard(NVGcontext* vg, const HudPopover& pop, int width, int height, float scale) {
+    const float margin = 20.0f * scale;
+    const float card_w = std::min(430.0f * scale, static_cast<float>(width) - 2.0f * margin);
+    const float pad_x = 18.0f * scale;
+    const float pad_top = 15.0f * scale;
+    const float pad_bottom = 13.0f * scale;
+    const float inner_w = card_w - 2.0f * pad_x;
+    const float key_col_w = 56.0f * scale;
+    const float key_gap = 12.0f * scale;
+    const float label_w = inner_w - key_col_w - key_gap;
+    const float row_h = 25.0f * scale;
+    const float radius = 10.0f * scale;
+
+    const int font = brls::Application::getFont(brls::FONT_REGULAR);
+    nvgFontFaceId(vg, font);
+
+    // Measure dynamic height before drawing the background card.
+    float content_h = 22.0f * scale; // title
+    float subtitle_h = 0.0f;
+    if (!pop.subtitle.empty()) {
+        nvgFontSize(vg, 13.5f * scale);
+        nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
+        nvgTextLineHeight(vg, 1.3f);
+        float bounds[4]{};
+        nvgTextBoxBounds(vg, 0.0f, 0.0f, inner_w, pop.subtitle.c_str(), nullptr, bounds);
+        subtitle_h = std::max(18.0f * scale, bounds[3] - bounds[1]);
+        content_h += 6.0f * scale + subtitle_h;
+    }
+    if (!pop.items.empty()) {
+        content_h += 10.0f * scale + static_cast<float>(pop.items.size()) * row_h;
+    }
+    if (!pop.footer.empty()) {
+        content_h += 10.0f * scale + 18.0f * scale;
+    }
+
+    const float card_h = pad_top + content_h + pad_bottom;
+    const float card_x = static_cast<float>(width) - margin - card_w;
+    const float card_y = static_cast<float>(height) - margin - card_h;
+
+    // Soft drop shadow behind card.
+    NVGpaint shadow = nvgBoxGradient(vg, card_x, card_y + 3.0f * scale, card_w, card_h, radius,
+                                     16.0f * scale, nvgRGBA(0, 0, 0, 120), nvgRGBA(0, 0, 0, 0));
+    nvgBeginPath(vg);
+    nvgRect(vg, card_x - 16.0f * scale, card_y - 12.0f * scale, card_w + 32.0f * scale,
+            card_h + 32.0f * scale);
+    nvgRoundedRect(vg, card_x, card_y, card_w, card_h, radius);
+    nvgPathWinding(vg, NVG_HOLE);
+    nvgFillPaint(vg, shadow);
+    nvgFill(vg);
+
+    // Translucent dark card body + crisp hairline border.
+    nvgBeginPath(vg);
+    nvgRoundedRect(vg, card_x, card_y, card_w, card_h, radius);
+    nvgFillColor(vg, nvgRGBA(20, 24, 31, 232));
+    nvgFill(vg);
+    nvgStrokeColor(vg, nvgRGBA(255, 255, 255, 48));
+    nvgStrokeWidth(vg, std::max(1.0f, 1.25f * scale));
+    nvgStroke(vg);
+
+    // Switch-cyan accent bar along the top edge.
+    nvgBeginPath(vg);
+    nvgRoundedRect(vg, card_x + pad_x, card_y + 2.0f * scale, 48.0f * scale, 3.0f * scale,
+                   1.5f * scale);
+    nvgFillColor(vg, nvgRGBA(0, 195, 227, 255));
+    nvgFill(vg);
+
+    float y = card_y + pad_top;
+    const float x = card_x + pad_x;
+
+    // Title.
+    nvgFontSize(vg, 17.0f * scale);
+    nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
+    nvgFillColor(vg, nvgRGBA(255, 255, 255, 255));
+    nvgText(vg, x, y, pop.title.c_str(), nullptr);
+    y += 22.0f * scale;
+
+    // Optional onboarding / contextual tip.
+    if (!pop.subtitle.empty()) {
+        y += 6.0f * scale;
+        nvgFontSize(vg, 13.5f * scale);
+        nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
+        nvgTextLineHeight(vg, 1.3f);
+        nvgFillColor(vg, nvgRGBA(138, 228, 255, 255));
+        nvgTextBox(vg, x, y, inner_w, pop.subtitle.c_str(), nullptr);
+        y += subtitle_h;
+    }
+
+    // Shortcut rows with keycap pills.
+    if (!pop.items.empty()) {
+        y += 10.0f * scale;
+        const float pill_h = 20.0f * scale;
+        const float pill_r = 4.5f * scale;
+        for (const auto& item : pop.items) {
+            const float pill_y = y + (row_h - pill_h) * 0.5f;
+            nvgBeginPath(vg);
+            nvgRoundedRect(vg, x, pill_y, key_col_w, pill_h, pill_r);
+            nvgFillColor(vg, nvgRGBA(255, 255, 255, 26));
+            nvgFill(vg);
+            nvgStrokeColor(vg, nvgRGBA(255, 255, 255, 78));
+            nvgStrokeWidth(vg, std::max(1.0f, 1.0f * scale));
+            nvgStroke(vg);
+
+            nvgFontSize(vg, 12.5f * scale);
+            nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+            nvgFillColor(vg, nvgRGBA(255, 255, 255, 255));
+            nvgText(vg, x + key_col_w * 0.5f, pill_y + pill_h * 0.5f + 0.5f * scale,
+                    item.key.c_str(), nullptr);
+
+            nvgFontSize(vg, 13.5f * scale);
+            nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+            nvgFillColor(vg, nvgRGBA(236, 240, 246, 255));
+            nvgText(vg, x + key_col_w + key_gap, y + row_h * 0.5f, item.label.c_str(), nullptr);
+            static_cast<void>(label_w);
+            y += row_h;
+        }
+    }
+
+    // Divider and footer hint.
+    if (!pop.footer.empty()) {
+        y += 5.0f * scale;
+        nvgBeginPath(vg);
+        nvgMoveTo(vg, x, y);
+        nvgLineTo(vg, x + inner_w, y);
+        nvgStrokeColor(vg, nvgRGBA(255, 255, 255, 30));
+        nvgStrokeWidth(vg, std::max(1.0f, 1.0f * scale));
+        nvgStroke(vg);
+        y += 5.0f * scale;
+
+        nvgFontSize(vg, 12.5f * scale);
+        nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
+        nvgFillColor(vg, nvgRGBA(175, 186, 200, 240));
+        nvgText(vg, x, y, pop.footer.c_str(), nullptr);
+    }
+}
+
+/// The FPS line, toasts, and optional controls popover on the console's screen while the menu is
+/// closed (desktop), composited over the console's picture via VideoCore::HostScreen.
 void DrawHud() {
     const auto text = menu_host->HudText();
-    if (!text) {
+    const auto popover = menu_host->Popover();
+    if (!text && !popover) {
         if (hud_shown) {
             VideoCore::HostScreen::PublishOverlay(nullptr);
             hud_shown = false;
+            last_hud.reset();
         }
         return;
     }
     const auto [width, height] = ConsoleResolution();
+    const HudSnapshot snapshot{text, popover, width, height};
+    if (hud_shown && last_hud == snapshot) {
+        return;
+    }
+
     target.Resize(width, height);
     glBindFramebuffer(GL_FRAMEBUFFER, target.framebuffer);
     glViewport(0, 0, width, height);
@@ -680,23 +833,28 @@ void DrawHud() {
     const float scale = static_cast<float>(width) / 1280.0f;
     nvgBeginFrame(vg, static_cast<float>(width), static_cast<float>(height), 1.0f);
     nvgFontFaceId(vg, brls::Application::getFont(brls::FONT_REGULAR));
-    nvgFontSize(vg, 17.0f * scale);
-    nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
-    float y = 10.0f * scale;
-    std::size_t start = 0;
-    while (start <= text->size()) {
-        const std::size_t end = std::min(text->find('\n', start), text->size());
-        const std::string line = text->substr(start, end - start);
-        // A long notice wraps within the picture.
-        const float box = static_cast<float>(width) - 24.0f * scale;
-        float bounds[4]{};
-        nvgTextBoxBounds(vg, 12.0f * scale, y, box, line.c_str(), nullptr, bounds);
-        nvgFillColor(vg, nvgRGBA(0, 0, 0, 200));
-        nvgTextBox(vg, 13.0f * scale, y + 1.5f * scale, box, line.c_str(), nullptr);
-        nvgFillColor(vg, nvgRGBA(255, 255, 255, 255));
-        nvgTextBox(vg, 12.0f * scale, y, box, line.c_str(), nullptr);
-        y += std::max(22.0f * scale, bounds[3] - bounds[1] + 4.0f * scale);
-        start = end + 1;
+    if (text) {
+        nvgFontSize(vg, 17.0f * scale);
+        nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
+        float y = 10.0f * scale;
+        std::size_t start = 0;
+        while (start <= text->size()) {
+            const std::size_t end = std::min(text->find('\n', start), text->size());
+            const std::string line = text->substr(start, end - start);
+            // A long notice wraps within the picture.
+            const float box = static_cast<float>(width) - 24.0f * scale;
+            float bounds[4]{};
+            nvgTextBoxBounds(vg, 12.0f * scale, y, box, line.c_str(), nullptr, bounds);
+            nvgFillColor(vg, nvgRGBA(0, 0, 0, 200));
+            nvgTextBox(vg, 13.0f * scale, y + 1.5f * scale, box, line.c_str(), nullptr);
+            nvgFillColor(vg, nvgRGBA(255, 255, 255, 255));
+            nvgTextBox(vg, 12.0f * scale, y, box, line.c_str(), nullptr);
+            y += std::max(22.0f * scale, bounds[3] - bounds[1] + 4.0f * scale);
+            start = end + 1;
+        }
+    }
+    if (popover) {
+        DrawPopoverCard(vg, *popover, width, height, scale);
     }
     nvgEndFrame(vg);
 
@@ -714,6 +872,7 @@ void DrawHud() {
     }
     VideoCore::HostScreen::PublishOverlay(std::move(frame));
     hud_shown = true;
+    last_hud = snapshot;
 }
 
 void Run() {
@@ -760,8 +919,10 @@ void Run() {
             }
             lk.lock();
             if (menu_host->HasHud()) {
-                // The FPS line is redrawn twice a second.
-                cv.wait_for(lk, std::chrono::milliseconds(500), [] { return stopping || want_open; });
+                // The FPS line is redrawn twice a second, or immediately when woken by MenuRefreshHud.
+                cv.wait_for(lk, std::chrono::milliseconds(500),
+                            [] { return stopping || want_open || hud_dirty; });
+                hud_dirty = false;
             } else {
                 cv.wait(lk, [] { return stopping || want_open; });
             }
@@ -1017,6 +1178,12 @@ void MenuHostTouch(int id, float x, float y, bool down) {
 void MenuHostPageNotice(std::string text, bool bad) {
     std::scoped_lock lk{host_input_mutex};
     host_notice = std::pair{std::move(text), bad};
+}
+
+void MenuRefreshHud() {
+    std::scoped_lock lk{mutex};
+    hud_dirty = true;
+    cv.notify_all();
 }
 
 void MenuShutdown() {

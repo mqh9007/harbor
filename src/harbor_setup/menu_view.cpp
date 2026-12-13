@@ -714,6 +714,11 @@ brls::View* MenuActivity::MenuBody() {
     list->addView(Row("menu:joycons", detached ? "Attach Joy-Con" : "Detach Joy-Con", "", [this, detached] {
         Close([this, detached] { host.SetJoyconsDetached(!detached); });
     }));
+    if (!host.IsAndroid()) {
+        list->addView(Row("menu:controls-guide", "Controls guide", "F3", [this] {
+            Close([this] { host.ToggleControlsGuide(); });
+        }));
+    }
     list->addView(Row("menu:restart", "Restart", "", [this] { Close([this] { host.Restart(); }); }));
     list->addView(Row("menu:settings", "Harbor Settings", "", [this] {
         screen = Screen::Settings;

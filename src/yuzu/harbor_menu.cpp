@@ -18,11 +18,14 @@
 #include <QTimer>
 #include <QWidget>
 
+#include <cstdlib>
 #include <fmt/format.h>
 
 #include "common/fs/path_util.h"
 #include "common/logging.h"
+#include "common/settings.h"
 #include "core/core.h"
+#include "core/hle/service/am/applet_manager.h"
 #include "video_core/gpu.h"
 #include "video_core/host_screen.h"
 #include "video_core/renderer_base.h"
@@ -88,6 +91,7 @@ HarborMenu::HarborMenu(QWidget* window_, InputCommon::InputSubsystem& input_, Ho
     : window{window_}, input{input_}, hooks{std::move(hooks_)} {
     show_fps = ReadFlag("show_fps");
     show_device_line = ReadFlag("show_device_line");
+    controls_hint_seen = ReadFlag("controls_hint_seen");
     // Before MenuSetHost: the menu's thread starts there and asks for its context at once.
     gl_surface = std::make_unique<QOffscreenSurface>();
     gl_surface->setFormat(MenuGlFormat());
@@ -288,10 +292,111 @@ std::optional<std::string> HarborMenu::HudText() {
 
 void HarborMenu::HostNotice(const std::string& text) {
     LOG_INFO(Frontend, "harbor: notice: {}", text);
-    std::scoped_lock lk{notice_mutex};
-    notice = text;
-    notice_shown = false;
-    notice_frames = VideoCore::HostScreen::GuestFrames();
+    {
+        std::scoped_lock lk{notice_mutex};
+        notice = text;
+        notice_shown = false;
+        notice_frames = VideoCore::HostScreen::GuestFrames();
+    }
+    HarborSetup::MenuRefreshHud();
+}
+
+void HarborMenu::HostToast(const std::string& text, int seconds) {
+    LOG_INFO(Frontend, "harbor: toast: {}", text);
+    {
+        std::scoped_lock lk{notice_mutex};
+        notice = text;
+        notice_shown = true;
+        notice_until = std::chrono::steady_clock::now() + std::chrono::seconds(seconds);
+    }
+    HarborSetup::MenuRefreshHud();
+}
+
+void HarborMenu::ToggleControlsGuide() {
+    bool mark_seen = false;
+    {
+        std::scoped_lock lk{notice_mutex};
+        const bool next = !controls_shown_last;
+        controls_override = next;
+        if (!next && !controls_hint_seen) {
+            controls_hint_seen = true;
+            mark_seen = true;
+        }
+    }
+    if (mark_seen) {
+        OnGui([] { WriteFlag("controls_hint_seen", true); });
+    }
+    HarborSetup::MenuRefreshHud();
+}
+
+std::optional<HarborSetup::HudPopover> HarborMenu::Popover() {
+    auto& system = *QtCommon::system;
+    if (!system.IsPoweredOn()) {
+        std::scoped_lock lk{notice_mutex};
+        controls_shown_last = false;
+        return std::nullopt;
+    }
+    const bool starter = system.GetAppletManager().IsStarterRunning();
+    const bool scripted = std::getenv("HARBOR_CONTROL") != nullptr;
+    const u64 frames = VideoCore::HostScreen::GuestFrames();
+
+    bool show = false;
+    bool mark_seen = false;
+    {
+        std::scoped_lock lk{notice_mutex};
+        if (controls_override.has_value()) {
+            show = *controls_override;
+        } else if (!scripted && frames > 0) {
+            if (starter) {
+                show = true;
+            } else if (!controls_hint_seen && frames >= 60) {
+                const auto now = std::chrono::steady_clock::now();
+                if (!controls_hint_armed) {
+                    controls_hint_armed = true;
+                    controls_hint_until = now + std::chrono::seconds(15);
+                }
+                if (now < controls_hint_until) {
+                    show = true;
+                } else {
+                    controls_hint_seen = true;
+                    mark_seen = true;
+                }
+            }
+        }
+        controls_shown_last = show;
+    }
+    if (mark_seen) {
+        OnGui([] { WriteFlag("controls_hint_seen", true); });
+    }
+    if (!show) {
+        return std::nullopt;
+    }
+
+    const bool docked = Settings::IsDockedMode();
+    const bool detached = JoyconsDetached();
+
+    HarborSetup::HudPopover pop;
+    pop.title = starter ? "Switch Setup Guide" : "Harbor Controls";
+    if (starter) {
+        pop.subtitle =
+            "When setup asks to detach Joy-Con, press F7. Press F6 to dock or undock.";
+    }
+    pop.items = {
+        {"F7", detached ? "Attach Joy-Con (currently detached)"
+                        : "Detach Joy-Con (currently attached)"},
+        {"F6", docked ? "Undock to Handheld (currently Docked)"
+                      : "Dock to TV mode (currently Handheld)"},
+        {"F1", "Harbor Menu (settings & controllers)"},
+        {"F8", "HOME button (hold: Quick Settings)"},
+        {"F5", "Sleep / Wake (hold: Power menu)"},
+        {"F4", "Capture screenshot"},
+        {"F11", "Toggle fullscreen"},
+    };
+    if (!starter) {
+        pop.items.push_back({"F10", "Force-close running game"});
+    }
+    pop.footer = "Press F3 anytime to hide or show this guide";
+    return pop;
 }
 
 bool HarborMenu::AutoResolution() {

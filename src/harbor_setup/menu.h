@@ -37,6 +37,21 @@ namespace HarborSetup {
 
 class Host;
 
+/// A floating controls / onboarding guide popover drawn in the bottom-right corner of the
+/// console's screen while the menu is closed (desktop).
+struct HudPopover {
+    struct Item {
+        std::string key;
+        std::string label;
+        bool operator==(const Item&) const = default;
+    };
+    std::string title;
+    std::string subtitle;
+    std::vector<Item> items;
+    std::string footer;
+    bool operator==(const HudPopover&) const = default;
+};
+
 /// One entry of a list the frontend fills (graphics drivers).
 struct MenuChoice {
     std::string id;
@@ -103,6 +118,12 @@ public:
     virtual std::optional<std::string> HudText() {
         return std::nullopt;
     }
+    /// Floating controls / onboarding popover shown over the console screen (desktop), or nullopt.
+    virtual std::optional<HudPopover> Popover() {
+        return std::nullopt;
+    }
+    /// Toggles the floating controls popover (desktop F3 and the Harbor menu's Controls guide row).
+    virtual void ToggleControlsGuide() {}
 
     // Display & Performance.
     virtual bool ShowFps() = 0;
@@ -282,6 +303,8 @@ void MenuClose();
 bool MenuIsOpen();
 /// Android back while the menu is open: the menu's own Back (on the top level it closes).
 void MenuBack();
+/// Wakes the HUD overlay loop immediately after a notice, toast or popover toggle.
+void MenuRefreshHud();
 /// At shutdown: the menu's thread ends (its GL context and Borealis go with the process).
 void MenuShutdown();
 

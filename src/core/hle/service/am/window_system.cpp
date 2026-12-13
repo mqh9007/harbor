@@ -182,6 +182,11 @@ bool WindowSystem::HasApplication() {
     return m_application != nullptr;
 }
 
+bool WindowSystem::IsStarterRunning() {
+    std::scoped_lock lk{m_lock};
+    return m_application != nullptr && m_application->applet_id == AppletId::Starter;
+}
+
 void WindowSystem::UpdateCurrentApplicationLocked() {
     const Applet* const candidate = m_application != nullptr ? m_application : m_home_menu;
     if (candidate == nullptr) {

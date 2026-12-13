@@ -3,6 +3,13 @@
 Only OpenPak's changes are listed; everything else is upstream Eden. `git log` stays the
 source of truth. Tags are `vX.Y.Z`; rc tags never build.
 
+## v0.3.16 — 2026-12-13
+
+- Desktop onboarding & controls guidance (`openpak/prds#208`):
+  - Added a floating controls popover rendered directly over the console screen (bottom-right) listing Harbor's hotkeys with live Dock (`F6`) and Joy-Con (`F7`) status. Auto-shows during Switch initial setup (`starter`) with a setup tip (`F7` to detach Joy-Con, `F6` to dock/undock) and briefly on first HOME boot; toggleable anytime via `F3` or the Harbor Menu (`F1`).
+  - Added immediate on-screen toast confirmations when toggling Docked/Handheld (`F6`) or Joy-Con attach/detach (`F7`).
+  - Added a desktop shortcuts summary row on the Harbor setup wizard's Ready screen.
+
 ## v0.3.15 — 2026-12-12
 
 - Windows onboarding F10 freeze (`openpak/prds#205`):

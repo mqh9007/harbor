@@ -1219,6 +1219,9 @@ std::vector<SummaryRow> Wizard::Summary() const {
     rows.push_back({"Crash reports", host.CrashReportConsent().value_or(false)
                                            ? std::string{"Kept"}
                                            : std::string{"Not kept"}});
+    if (!host.IsAndroid()) {
+        rows.push_back({"Console shortcuts", "F1 Menu · F3 Guide · F6 Dock · F7 Joy-Con"});
+    }
     return rows;
 }
 

@@ -70,6 +70,7 @@ public:
     // HOME session: the frontend booted qlaunch, so am behaves like a console's (firmware
     // library applets, the overlay applet, no host-made user). Stock behaviour otherwise.
     [[nodiscard]] bool IsHomeSession() const { return m_home_session.load(); }
+    [[nodiscard]] bool IsStarterRunning();
 
     // Forwarded to the window system, if one is running.
     void ReleaseForegroundHold(const Applet& child);

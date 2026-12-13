@@ -121,12 +121,13 @@
 // F7 and the harness: a docked console has no rails, so the Joy-Cons stay detached; attaching
 // would leave only the handheld controller, which docked mode ignores, and every button would go
 // dead. Behaviour follows the Ryujinx Harbor (MIT-licensed Ryujinx base).
-static void HarborSetJoyconsDetached(bool detached) {
+static bool HarborSetJoyconsDetached(bool detached) {
     if (!detached && Settings::IsDockedMode()) {
         LOG_INFO(Frontend, "harbor: F7 ignored: the console is docked, the Joy-Cons stay detached");
-        return;
+        return false;
     }
     FrontendCommon::SetJoyconsDetached(QtCommon::system->HIDCore(), detached);
+    return true;
 }
 
 static FileSys::VirtualDir VfsFilesystemCreateDirectoryWrapper(const std::string& path,
@@ -571,8 +572,18 @@ MainWindow::MainWindow(bool has_broken_vulkan)
     // for them to leave at "Detaching Joy-Con Controllers").
     auto* joycon_shortcut = new QShortcut(QKeySequence(Qt::Key_F7), this);
     joycon_shortcut->setContext(Qt::ApplicationShortcut);
-    connect(joycon_shortcut, &QShortcut::activated, this, [] {
-        HarborSetJoyconsDetached(!FrontendCommon::JoyconsDetached(QtCommon::system->HIDCore()));
+    connect(joycon_shortcut, &QShortcut::activated, this, [this] {
+        const bool want_detached = !FrontendCommon::JoyconsDetached(QtCommon::system->HIDCore());
+        const bool applied = HarborSetJoyconsDetached(want_detached);
+        if (harbor_menu && !harbor_control) {
+            if (!applied) {
+                harbor_menu->HostToast(
+                    "Console is docked — press F6 to undock before attaching Joy-Con");
+            } else {
+                harbor_menu->HostToast(want_detached ? "Joy-Con detached (press F7 to attach)"
+                                                     : "Joy-Con attached (press F7 to detach)");
+            }
+        }
     });
 
     // The Harbor menu, drawn onto the console's screen: F1, or Plus and Minus together.
@@ -590,7 +601,20 @@ MainWindow::MainWindow(bool has_broken_vulkan)
                 },
             .exit = [this] { close(); },
             .save_config = [this] { OnSaveConfig(); },
-            .joycons = [](bool detached) { HarborSetJoyconsDetached(detached); },
+            .joycons =
+                [this](bool detached) {
+                    const bool applied = HarborSetJoyconsDetached(detached);
+                    if (harbor_menu) {
+                        if (!applied) {
+                            harbor_menu->HostToast(
+                                "Console is docked — press F6 to undock before attaching Joy-Con");
+                        } else {
+                            harbor_menu->HostToast(
+                                detached ? "Joy-Con detached (press F7 to attach)"
+                                         : "Joy-Con attached (press F7 to detach)");
+                        }
+                    }
+                },
             .change_dll =
                 [this](std::function<void()> change) {
                     const bool was_running = emulation_running;
@@ -622,6 +646,15 @@ MainWindow::MainWindow(bool has_broken_vulkan)
     connect(menu_shortcut, &QShortcut::activated, this, [this] {
         LOG_INFO(Frontend, "harbor: menu asked for by F1");
         harbor_menu->Toggle();
+    });
+
+    // F3 toggles the floating controls & onboarding guidance popover.
+    auto* controls_shortcut = new QShortcut(QKeySequence(Qt::Key_F3), this);
+    controls_shortcut->setContext(Qt::ApplicationShortcut);
+    connect(controls_shortcut, &QShortcut::activated, this, [this] {
+        if (harbor_menu) {
+            harbor_menu->ToggleControlsGuide();
+        }
     });
 
     // Test harness: HARBOR_CONTROL=<fifo path> accepts input, screenshot and dump commands.
@@ -4021,6 +4054,11 @@ void MainWindow::OnToggleDockedMode() {
                                                         : Settings::ConsoleMode::Docked);
     UpdateDockedButton();
     OnDockedModeChanged(is_docked, !is_docked, *QtCommon::system);
+    if (harbor_menu && !harbor_control) {
+        harbor_menu->HostToast(
+            Settings::IsDockedMode() ? "Switched to Docked mode (press F6 for Handheld)"
+                                     : "Switched to Handheld mode (press F6 for Docked)");
+    }
 }
 
 void MainWindow::OnToggleGpuAccuracy() {

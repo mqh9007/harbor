@@ -383,6 +383,11 @@ void AppletManager::ForceTerminateApplication() {
     }
 }
 
+bool AppletManager::IsStarterRunning() {
+    std::scoped_lock lk{m_lock};
+    return m_window_system != nullptr && m_window_system->IsStarterRunning();
+}
+
 void AppletManager::ReleaseForegroundHold(const Applet& child) {
     std::scoped_lock lk{m_lock};
     if (m_window_system) {

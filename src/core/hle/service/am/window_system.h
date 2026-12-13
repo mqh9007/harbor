@@ -67,6 +67,7 @@ public:
     // False when the slot is taken: a second home menu, or an application that has not completed.
     [[nodiscard]] bool TrackApplet(std::shared_ptr<Applet> applet, bool is_application);
     bool HasApplication();
+    bool IsStarterRunning();
     std::shared_ptr<Applet> GetByAppletResourceUserId(u64 aruid);
     std::shared_ptr<Applet> GetMainApplet();
     std::shared_ptr<Applet> GetOverlayDisplayApplet();

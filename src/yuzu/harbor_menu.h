@@ -48,7 +48,11 @@ public:
         return true;
     }
     std::optional<std::string> HudText() override;
+    std::optional<HarborSetup::HudPopover> Popover() override;
+    void ToggleControlsGuide() override;
     void HostNotice(const std::string& text) override;
+    /// Immediate short-lived toast on the console screen (e.g. dock or Joy-Con toggle).
+    void HostToast(const std::string& text, int seconds = 4);
     /// The latest performance figures (MainWindow's statsUpdated, twice a second).
     void SetStats(double fps, double speed);
     Core::System& System() override;
@@ -115,6 +119,12 @@ private:
     std::chrono::steady_clock::time_point notice_until{};
     bool notice_shown = false;
     u64 notice_frames = 0;
+    // Controls / onboarding guidance popover (bottom-right, toggled with F3).
+    bool controls_hint_seen = false;
+    bool controls_hint_armed = false;
+    std::chrono::steady_clock::time_point controls_hint_until{};
+    std::optional<bool> controls_override;
+    bool controls_shown_last = false;
     int player1_callback = -1;
     int handheld_callback = -1;
 };
