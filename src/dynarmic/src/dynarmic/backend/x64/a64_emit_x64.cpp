@@ -186,6 +186,7 @@ void A64EmitX64::ClearFastDispatchTable() {
 }
 
 void A64EmitX64::GenTerminalHandlers() {
+    code.EnsureMemoryCommitted(64 * 1024);
     // PC ends up in rcx, location_descriptor ends up in rbx
     //static_assert(ABI_ALL_CALLEE_SAVE.test(size_t(HostLoc::R12)));
     const auto calculate_location_descriptor = [this] {

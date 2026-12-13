@@ -51,6 +51,7 @@ void A32EmitX64::GenFastmemFallbacks() {
 
     for (bool ordered : {false, true}) {
         for (int vaddr_idx : idxes) {
+            code.EnsureMemoryCommitted(256 * 1024);
             for (int value_idx : idxes) {
                 for (const auto& [bitsize, callback] : read_callbacks) {
                     code.align();

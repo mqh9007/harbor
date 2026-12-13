@@ -138,6 +138,7 @@ void A64EmitX64::GenFastmemFallbacks() {
             if (vaddr_idx == 4 || vaddr_idx == 15) {
                 continue;
             }
+            code.EnsureMemoryCommitted(256 * 1024);
 
             for (int value_idx : idxes) {
                 code.align();

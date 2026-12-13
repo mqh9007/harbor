@@ -254,6 +254,17 @@ void ArmDynarmic64::MakeJit(Common::PageTable* page_table, std::size_t address_s
     config.code_cache_size = std::uint32_t(512_MiB);
 #endif
 
+    // Right-size caches for concurrent firmware sysmodules and system/library applets so
+    // booting HOME doesn't reserve/commit multi-gigabyte JIT caches per background process.
+    if (m_cb && m_cb->m_process) {
+        const u64 program_id = m_cb->m_process->GetProgramId();
+        if (program_id >= 0x0100000000000000ULL && program_id < 0x0100000000001000ULL) {
+            config.code_cache_size = std::uint32_t(16_MiB);
+        } else if (program_id >= 0x0100000000001000ULL && program_id < 0x0100000000002000ULL) {
+            config.code_cache_size = std::uint32_t(64_MiB);
+        }
+    }
+
     // Allow memory fault handling to work
     if (m_system.DebuggerEnabled()) {
         config.check_halt_on_memory_access = true;

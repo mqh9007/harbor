@@ -3,6 +3,12 @@
 Only OpenPak's changes are listed; everything else is upstream Eden. `git log` stays the
 source of truth. Tags are `vX.Y.Z`; rc tags never build.
 
+## v0.3.17 — 2026-12-13
+
+- Windows boot/onboarding OOM crash fix (`openpak/prds#213`):
+  - Fixed Dynarmic x86_64 eagerly committing the entire JIT code cache (`512 MiB` × 4 cores × 10+ concurrent firmware sysmodules ≈ 22–28 GiB Windows commit charge) on startup, which caused silent crashes (`0xe06d7363` / `Xbyak::Error "can't alloc"`) on boot or when opening applets during Switch initial setup. `BlockOfCode` now reserves address space lazily on Windows (`MEM_RESERVE`) and commits 64 KiB chunks on demand via `EnsureMemoryCommitted`, fixing the `committed_size` member initialization order before `ConstantPool`.
+  - Right-sized Dynarmic JIT code caches by process type (`16 MiB` for firmware sysmodules, `64 MiB` for system/library applets, full `512 MiB`/`128 MiB` for games) across both A64 and A32 backends, cutting Windows HOME boot commit charge from ~26+ GiB to ~300 MiB and reducing Windows ARM64/macOS/Linux virtual memory pressure.
+
 ## v0.3.16 — 2026-12-13
 
 - Desktop onboarding & controls guidance (`openpak/prds#208`):
