@@ -55,6 +55,21 @@ set(HARBOR_OPENPAK_SOURCES
     openpak/session_detail.h
 )
 
+option(HARBOR_RELAY_LAB "Enable experimental local NEX relay broker" OFF)
+if (HARBOR_RELAY_LAB)
+    target_sources(core PRIVATE openpak/relay_lab.cpp openpak/relay_lab.h)
+    target_compile_definitions(core PRIVATE HARBOR_RELAY_LAB=1)
+    add_executable(harbor_relay_route_check EXCLUDE_FROM_ALL
+        ../../tools/relay-route-check.cpp openpak/relay_lab.cpp)
+    target_link_libraries(harbor_relay_route_check PRIVATE common nlohmann_json::nlohmann_json
+                          httplib::httplib OpenSSL::SSL OpenSSL::Crypto Threads::Threads)
+    if (BOOST_NO_HEADERS)
+        target_link_libraries(harbor_relay_route_check PRIVATE Boost::asio)
+    else()
+        target_link_libraries(harbor_relay_route_check PRIVATE Boost::headers)
+    endif()
+endif()
+
 target_sources(core PRIVATE
     ${HARBOR_OPENPAK_SOURCES}
     openpak/async_worker.cpp

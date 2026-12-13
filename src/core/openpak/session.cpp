@@ -3,6 +3,9 @@
 // Derived from openpak-client 3fd9ba7 (session.cpp).
 // Per-user identities and the secret store follow the Ryujinx Harbor (MIT-licensed Ryujinx base).
 
+#ifdef HARBOR_RELAY_LAB
+#include "core/openpak/relay_lab.h"
+#endif
 #include <algorithm>
 #include <atomic>
 #include <cerrno>
@@ -2206,6 +2209,9 @@ void StartHeartbeat(std::function<std::string()> current_title_id) {
 
     // Pushed changes arrive between beats; the beat below stays as the fallback.
     Push::Start();
+#ifdef HARBOR_RELAY_LAB
+    RelayLab::Start([] { return Enabled() ? IdToken({}) : std::string{}; });
+#endif
 
     state.heartbeat = std::thread([&state] {
         using Clock = std::chrono::steady_clock;
@@ -2378,6 +2384,9 @@ void GoOffline() {
     State& state = Get();
     std::lock_guard lifecycle{state.lifecycle_mutex};
 
+#ifdef HARBOR_RELAY_LAB
+    RelayLab::Stop();
+#endif
     Push::Stop();
     state.StopResign();
 

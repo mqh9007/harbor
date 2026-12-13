@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: 2026 tobagin
 // SPDX-License-Identifier: AGPL-3.0-only
 
+#ifdef HARBOR_RELAY_LAB
+#include "core/openpak/relay_lab.h"
+#endif
 #include "core/openpak/boot_connection.h"
 #include "core/openpak/network_profile.h"
 #include "core/openpak/service_hooks.h"
@@ -52,6 +55,14 @@ void InstallServiceHooks() {
             if (!Network::Enabled()) {
                 return std::nullopt;
             }
+#ifdef HARBOR_RELAY_LAB
+            if (!stream) {
+                if (auto port = RelayLab::LocalPort(to.ip, to.portno)) {
+                    return ::Network::SockAddrIn{.family = to.family, .ip = {127, 0, 0, 1},
+                                                 .portno = *port};
+                }
+            }
+#endif
             const auto target =
                 NetworkProfile::IpRedirectFor(to.ip, to.portno, stream, Network::PlatformName);
             if (!target) {
