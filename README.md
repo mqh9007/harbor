@@ -17,6 +17,14 @@ OpenPak's Harbor Emulator.
 - Runs the firmware's own HOME menu, setup and applets from a firmware dump you supply, and ten of the firmware's system modules as guest processes.
 - Is built on Eden, which descends from yuzu. Harbor is maintained by OpenPak and is not an official Eden release.
 
+## PICO PARK private lobbies
+
+Starting with v0.3.21, the joining player can dismiss “Not Found” and retry
+**Private** directly. Harbor resets the search timer in memory when it
+recognizes the affected code, including in PICO PARK 1.0.8. No game files
+are changed. Both players still need matching game updates and the current
+seven-digit lobby ID.
+
 ## Build
 
 ```

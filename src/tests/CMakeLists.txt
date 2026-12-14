@@ -19,6 +19,7 @@ add_executable(tests
     core/core_timing.cpp
     core/hle_ipc_domain.cpp
     core/nce_patcher_reach.cpp
+    core/pico_park.cpp
     core/internal_network/network.cpp
     video_core/memory_tracker.cpp
     video_core/render_pass_attachment.cpp

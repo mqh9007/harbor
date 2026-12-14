@@ -24,6 +24,7 @@
 #include "core/hle/kernel/k_process.h"
 #include "core/hle/kernel/k_thread.h"
 #include "core/loader/nso.h"
+#include "core/loader/pico_park.h"
 #include "core/memory.h"
 
 #ifdef HAS_NCE
@@ -185,6 +186,17 @@ std::optional<VAddr> AppLoader_NSO::LoadModule(Kernel::KProcess& process, Core::
         pi_header = pm->PatchNSO(pi_header, name);
 
         std::copy(pi_header.begin() + sizeof(NSOHeader), pi_header.end(), patchable_section.data());
+    }
+
+    // Run after user mods and before either CPU backend sees the module. The network
+    // profile may still be loading here, especially on direct game launches.
+    if (pm && load_into_process) {
+        const auto& text = nso_header.segments[0];
+        auto image = std::span<u8>{codeset.memory}.subspan(module_start);
+        if (text.location <= image.size() && text.size <= image.size() - text.location &&
+            FixPicoParkSearchTimer(pm->GetTitleID(), name, image.subspan(text.location, text.size))) {
+            LOG_INFO(Loader, "PICO PARK: reset private lobby timer on each search");
+        }
     }
 
 #ifdef HAS_NCE

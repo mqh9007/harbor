@@ -3,6 +3,10 @@
 Only OpenPak's changes are listed; everything else is upstream Eden. `git log` stays the
 source of truth. Tags are `vX.Y.Z`; rc tags never build.
 
+## v0.3.21 — 2026-12-14
+
+- Fixed a false “Not Found” when retrying a PICO PARK private lobby search after leaving the previous error on screen. Harbor resets the timer on recognized game builds so you can retry from the online menu.
+
 ## v0.3.20 — 2026-12-13
 
 - Added developer checks for authenticated multiplayer relay paths and an optional lab build for testing with OpenPak. Standard builds keep the experimental broker disabled. This release does not enable NAT F gameplay.
