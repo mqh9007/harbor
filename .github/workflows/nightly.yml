@@ -40,6 +40,8 @@ env:
 
 jobs:
   check:
+    permissions:
+      contents: read
     name: Check for source changes
     runs-on: ubuntu-latest
     outputs:
