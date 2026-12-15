@@ -3,6 +3,10 @@
 Only OpenPak's changes are listed; everything else is upstream Eden. `git log` stays the
 source of truth. Tags are `vX.Y.Z`; rc tags never build.
 
+## v0.3.22 — 2026-12-15
+
+- Fixed a desktop shutdown deadlock when an applet unregisters while the emulator is waiting for it to exit. Direct game tests also stop the OpenPak heartbeat before account data is released.
+
 ## v0.3.21 — 2026-12-14
 
 - Fixed a false “Not Found” when retrying a PICO PARK private lobby search after leaving the previous error on screen. Harbor resets the timer on recognized game builds so you can retry from the online menu.

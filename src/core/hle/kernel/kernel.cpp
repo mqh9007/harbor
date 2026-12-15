@@ -120,13 +120,24 @@ struct KernelCore::Impl {
     }
 
     void TerminateAllProcesses() {
-        std::scoped_lock lk{process_list_lock};
-        for (auto& process : process_list) {
-            process->Terminate(system.Kernel());
-            process->Close(system.Kernel());
-            process = nullptr;
+        // The applet manager calls RemoveProcess while its service thread exits.
+        // Transfer the list's open references before waiting for that thread, so
+        // removal can proceed without closing the same reference twice.
+        std::vector<KProcess*> pending;
+        for (;;) {
+            {
+                std::scoped_lock lk{process_list_lock};
+                if (process_list.empty()) {
+                    return;
+                }
+                pending.swap(process_list);
+            }
+            for (auto* process : pending) {
+                process->Terminate(system.Kernel());
+                process->Close(system.Kernel());
+            }
+            pending.clear();
         }
-        process_list.clear();
     }
 
     void Shutdown(KernelCore& kernel) {

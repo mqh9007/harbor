@@ -942,7 +942,9 @@ void MainWindow::HarborStopOpenPak() {
     if (harbor_connect.joinable()) {
         harbor_connect.join();
     }
-    if (harbor_console && !std::exchange(harbor_openpak_stopped, true)) {
+    // Direct game boots can start OpenPak from guest services without the console UI.
+    // Stop the heartbeat before static account caches are destroyed. Stop checks Last().enabled.
+    if (!std::exchange(harbor_openpak_stopped, true)) {
         OpenPak::BootConnection::Stop();
     }
 }

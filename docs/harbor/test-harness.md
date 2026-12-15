@@ -243,6 +243,14 @@ first screen differ.
   the next frame, so later requests fail fast until the guest draws again.
 - The thread dump reads guest memory and kernel lists while the guest runs; it is a debugging aid,
   not a consistent snapshot. A thread running on a core is shown with its live registers.
+- To exercise shutdown during multiplayer, close the test window while the game
+  is running. The applet manager must be able to unregister its process while
+  the emulator waits for the remaining guest threads. Check for normal exit
+  on both the window-close and harness-quit paths.
+- A direct game boot can start OpenPak through guest services. On desktop,
+  `quit` joins the session heartbeat even when the console menu was skipped.
+  To check shutdown, boot a connected game directly, wait for a friend refresh,
+  then quit. Verify normal process exit and no new core dump. Repeat offline.
 - Exit after a HOME session used to crash in `Service::Event`'s destructor (the general channel's
   event outlived the kernel); the event now goes with the session, so a `quit` exits normally, with
   no core dump. A core dump after `quit` is a real crash.
