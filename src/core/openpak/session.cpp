@@ -1271,7 +1271,6 @@ std::string SenderName(State& state, const std::string& sender_id, const std::st
 /// active-user caches go, and the one arriving is attached (or signed in by the caller). True
 /// when there was a switch.
 bool FollowProfile(State& state) {
-    HARBOR_CRUMB("openpak: FollowProfile");
     const std::string profile = Platform::ProfileId();
 
     {
@@ -1281,6 +1280,8 @@ bool FollowProfile(State& state) {
         }
     }
 
+    // Breadcrumbs write synchronously. Keep repeated checks on guest threads off disk.
+    HARBOR_CRUMB("openpak: FollowProfile");
     PublishInactive(state);
 
     std::string user_id;

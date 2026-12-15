@@ -35,3 +35,18 @@ Keep the canonical checkout at `emulators/harbor`; do not relocate it or its
 build/worktree target.
 
 Validation and measured boot timings will be recorded after the rebuild.
+
+## Active profile checks during play
+
+On Linux the crash breadcrumb file is opened with O_SYNC. Repeated account
+checks can run on a guest CPU thread, so a breadcrumb on every check makes
+that thread wait for storage. FollowProfile now compares the active profile
+first. An unchanged profile returns without writing a breadcrumb. A possible
+switch still records the breadcrumb before publishing the old profile's
+inactive state. Look for the active-user change log to confirm a switch.
+
+For a regression check, start two separate test profiles, join a private
+room and inspect the logs for repeated FollowProfile entries while the
+players stay signed in. Verify the room stays usable and both processes exit.
+When testing an actual user change, check that the new profile is attached
+and the previous user's invitations are cleared.
