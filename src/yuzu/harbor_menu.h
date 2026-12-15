@@ -5,6 +5,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -57,6 +58,7 @@ public:
     void SetStats(double fps, double speed);
     Core::System& System() override;
     InputCommon::InputSubsystem& Input() override;
+    void OnInputThread(std::function<void()> work) override;
     bool PlatformDarkTheme() override;
     void SaveConfig() override;
 
@@ -98,6 +100,13 @@ public:
     void ShareCrashReport(const Common::HarborCrash::Report& report) override;
 
 private:
+    struct PendingGuiWork {
+        std::mutex mutex;
+        std::condition_variable cv;
+        bool done = false;
+        std::function<void()> work;
+    };
+
     void OnGui(std::function<void()> work);
     void WatchChord();
 
@@ -108,6 +117,10 @@ private:
     std::unique_ptr<QOffscreenSurface> gl_surface;
     bool threaded_gl = true;
     Hooks hooks;
+    std::atomic_bool platform_dark_theme{false};
+    std::mutex gui_sync_mutex;
+    std::atomic_bool gui_shutting_down{false};
+    std::shared_ptr<PendingGuiWork> active_gui_wait;
     // Harbor Settings' Show FPS and device line, kept in harbor.ini (off by default).
     std::atomic_bool show_fps{false};
     std::atomic_bool show_device_line{false};

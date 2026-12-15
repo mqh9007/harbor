@@ -634,6 +634,8 @@ private:
     ControllerMotionDevices virtual_motion_devices;
 
     mutable std::mutex callback_mutex;
+    mutable std::mutex motion_device_mutex;
+    mutable std::mutex output_device_mutex;
     ::Common::unordered_map<int, ControllerUpdateCallback> callback_list;
     int last_callback_key = 0;
 

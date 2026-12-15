@@ -3,6 +3,13 @@
 Only OpenPak's changes are listed; everything else is upstream Eden. `git log` stays the
 source of truth. Tags are `vX.Y.Z`; rc tags never build.
 
+## v0.3.24 — 2026-12-15
+
+- Fixed a Windows crash when switching controller input to Keyboard in the Harbor menu:
+  - Marshaled Harbor menu controller edits (`UseDevice`, `RestoreDefaults`, button/stick/power bindings, connection toggles, and configuration-mode switches) onto the Qt GUI thread with shutdown-safe synchronization so controller reloads and `qt-config.ini` saves never race with `UpdateEngine::PumpEvents()`, `SDLDriver::PumpEvents()`, or keyboard events.
+  - Made `HarborMenu::KeyName()` and `HarborMenu::PlatformDarkTheme()` thread-safe without calling `QKeySequence::NativeText` or `QGuiApplication::styleHints()` off the GUI thread.
+  - Synchronized `Common::Input::InputDevice` callback assignment/dispatch, `EmulatedController` motion/output device reloads, and `SDLDriver::GetInputDevices()`, and added a multi-threaded regression check to `harbor_setup_selftest`.
+
 ## v0.3.22 — 2026-12-15
 
 - Fixed a desktop shutdown deadlock when an applet unregisters while the emulator is waiting for it to exit. Direct game tests also stop the OpenPak heartbeat before account data is released.

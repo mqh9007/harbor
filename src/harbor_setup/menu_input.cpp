@@ -169,7 +169,8 @@ bool InputStore::Save() const {
     }
     std::error_code ec;
     std::filesystem::create_directories(path.parent_path(), ec);
-    const auto temp = path.string() + ".new";
+    auto temp = path;
+    temp += ".new";
     {
         std::ofstream file(temp, std::ios::trunc);
         if (!file) {
@@ -357,21 +358,23 @@ void InputMapping::SetConnected(int player, bool connected) {
     if (player == 0) {
         return;
     }
-    auto* controller = host.System().HIDCore().GetEmulatedControllerByIndex(static_cast<std::size_t>(player));
-    if (!controller) {
-        return;
-    }
-    // A pad on its own is a Pro Controller. While the menu is open the controller is in
-    // configuration mode: the change takes effect when the menu closes.
-    controller->SetNpadStyleIndex(Core::HID::NpadStyleIndex::Fullkey);
-    connected ? controller->Connect(true) : controller->Disconnect();
-    for (const bool global : {false, true}) {
-        auto& settings = Settings::values.players.GetValue(global)[static_cast<std::size_t>(player)];
-        settings.connected = connected;
-        settings.controller_type = Settings::ControllerType::ProController;
-    }
-    LOG_INFO(Frontend, "harbor: player {} {}", player + 1, connected ? "connected" : "disconnected");
-    host.SaveConfig();
+    host.OnInputThread([this, player, connected] {
+        auto* controller = host.System().HIDCore().GetEmulatedControllerByIndex(static_cast<std::size_t>(player));
+        if (!controller) {
+            return;
+        }
+        // A pad on its own is a Pro Controller. While the menu is open the controller is in
+        // configuration mode: the change takes effect when the menu closes.
+        controller->SetNpadStyleIndex(Core::HID::NpadStyleIndex::Fullkey);
+        connected ? controller->Connect(true) : controller->Disconnect();
+        for (const bool global : {false, true}) {
+            auto& settings = Settings::values.players.GetValue(global)[static_cast<std::size_t>(player)];
+            settings.connected = connected;
+            settings.controller_type = Settings::ControllerType::ProController;
+        }
+        LOG_INFO(Frontend, "harbor: player {} {}", player + 1, connected ? "connected" : "disconnected");
+        host.SaveConfig();
+    });
 }
 
 std::optional<InputDevice> InputMapping::CurrentDevice(int player, bool* connected) const {
@@ -473,41 +476,45 @@ std::optional<InputStore::Profile> InputMapping::Defaults(const InputDevice& dev
 }
 
 void InputMapping::UseDevice(int player, const InputDevice& device) {
-    if (const auto saved = store.Find(InputStore::DeviceKey(device.params))) {
-        InputStore::Profile moved = *saved;
-        for (auto& param : moved.buttons) {
-            param = RetargetParam(param, device.params);
+    host.OnInputThread([this, player, &device] {
+        if (const auto saved = store.Find(InputStore::DeviceKey(device.params))) {
+            InputStore::Profile moved = *saved;
+            for (auto& param : moved.buttons) {
+                param = RetargetParam(param, device.params);
+            }
+            for (auto& param : moved.analogs) {
+                param = RetargetParam(param, device.params);
+            }
+            Apply(player, moved, &device);
+            LOG_INFO(Frontend, "harbor: player {} uses a controller with its saved mapping", player + 1);
+            Commit(player);
+            return;
         }
-        for (auto& param : moved.analogs) {
-            param = RetargetParam(param, device.params);
+        const auto defaults = Defaults(device);
+        if (!defaults) {
+            return;
         }
-        Apply(player, moved, &device);
-        LOG_INFO(Frontend, "harbor: player {} uses a controller with its saved mapping", player + 1);
+        Apply(player, *defaults, &device);
+        LOG_INFO(Frontend, "harbor: player {} uses a controller with its default mapping", player + 1);
         Commit(player);
-        return;
-    }
-    const auto defaults = Defaults(device);
-    if (!defaults) {
-        return;
-    }
-    Apply(player, *defaults, &device);
-    LOG_INFO(Frontend, "harbor: player {} uses a controller with its default mapping", player + 1);
-    Commit(player);
+    });
 }
 
 void InputMapping::RestoreDefaults(int player) {
-    const auto device = CurrentDevice(player);
-    if (!device) {
-        return;
-    }
-    const auto defaults = Defaults(*device);
-    if (!defaults) {
-        return;
-    }
-    Apply(player, *defaults, &*device);
-    LOG_INFO(Frontend, "harbor: player {} mapping restored to the controller's defaults", player + 1);
-    // Commit stores the defaults as the controller's saved mapping too.
-    Commit(player);
+    host.OnInputThread([this, player] {
+        const auto device = CurrentDevice(player);
+        if (!device) {
+            return;
+        }
+        const auto defaults = Defaults(*device);
+        if (!defaults) {
+            return;
+        }
+        Apply(player, *defaults, &*device);
+        LOG_INFO(Frontend, "harbor: player {} mapping restored to the controller's defaults", player + 1);
+        // Commit stores the defaults as the controller's saved mapping too.
+        Commit(player);
+    });
 }
 
 std::string InputMapping::Describe(const Common::ParamPackage& param) const {
@@ -560,12 +567,14 @@ std::string InputMapping::StickText(int player, int stick) const {
 }
 
 void InputMapping::SetButton(int player, int button, const Common::ParamPackage& param) {
-    for (const auto index : Indices(player)) {
-        if (auto* controller = host.System().HIDCore().GetEmulatedControllerByIndex(index)) {
-            controller->SetButtonParam(button, param);
+    host.OnInputThread([this, player, button, &param] {
+        for (const auto index : Indices(player)) {
+            if (auto* controller = host.System().HIDCore().GetEmulatedControllerByIndex(index)) {
+                controller->SetButtonParam(button, param);
+            }
         }
-    }
-    Commit(player);
+        Commit(player);
+    });
 }
 
 void InputMapping::ClearButton(int player, int button) {
@@ -573,12 +582,14 @@ void InputMapping::ClearButton(int player, int button) {
 }
 
 void InputMapping::SetStick(int player, int stick, const Common::ParamPackage& param) {
-    for (const auto index : Indices(player)) {
-        if (auto* controller = host.System().HIDCore().GetEmulatedControllerByIndex(index)) {
-            controller->SetStickParam(stick, param);
+    host.OnInputThread([this, player, stick, &param] {
+        for (const auto index : Indices(player)) {
+            if (auto* controller = host.System().HIDCore().GetEmulatedControllerByIndex(index)) {
+                controller->SetStickParam(stick, param);
+            }
         }
-    }
-    Commit(player);
+        Commit(player);
+    });
 }
 
 std::optional<int> InputMapping::DeadZone(int player, int stick) const {
@@ -625,9 +636,11 @@ std::string InputMapping::PowerText() const {
 }
 
 void InputMapping::SetPower(const Common::ParamPackage& param) {
-    store.SetPower(param.Serialize());
-    store.Save();
-    StartPowerKey(host.System());
+    host.OnInputThread([this, &param] {
+        store.SetPower(param.Serialize());
+        store.Save();
+        StartPowerKey(host.System());
+    });
 }
 
 void InputMapping::ClearPower() {

@@ -95,6 +95,11 @@ public:
     virtual void MenuThreadFrame(const std::function<void()>& frame) {
         frame();
     }
+    /// Runs `work` on the thread that owns input configuration (the GUI thread on desktop),
+    /// blocking until it finishes so controller mutations never race with input polling or saves.
+    virtual void OnInputThread(std::function<void()> work) {
+        work();
+    }
 
     /// The frontend's own light or dark mode, for before the console has a colour set.
     virtual bool PlatformDarkTheme() {

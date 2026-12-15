@@ -5,6 +5,8 @@
 // window or a console. Exits 0 and prints "harbor_setup_selftest: all N checks passed" when they hold.
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstddef>
 #include <cstdlib>
@@ -15,8 +17,11 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <thread>
 #include <vector>
 
+#include "common/input.h"
+#include "common/param_package.h"
 #include "core/hle/service/set/setting_formats/system_settings.h"
 #include "core/openpak/secret_store.h"
 #include "frontend_common/firmware_manager.h"
@@ -29,6 +34,9 @@
 #include "harbor_setup/menu_input.h"
 #include "harbor_setup/record.h"
 #include "harbor_setup/wizard.h"
+#include "hid_core/frontend/emulated_controller.h"
+#include "input_common/drivers/keyboard.h"
+#include "input_common/main.h"
 
 namespace {
 
@@ -562,6 +570,77 @@ static void TestSupportedFirmware() {
     Check(!FirmwareManager::IsSupportedHarborFirmware(""), "firmware: empty string warns");
 }
 
+static void TestKeyboardSwitchThreadSafety() {
+    InputCommon::InputSubsystem input;
+    input.Initialize();
+
+    Core::HID::EmulatedController controller{Core::HID::NpadIdType::Player1};
+    controller.EnableConfiguration();
+
+    const auto kb_a = Common::ParamPackage{InputCommon::GenerateKeyboardParam('C')};
+    const auto kb_stick = Common::ParamPackage{
+        InputCommon::GenerateAnalogParamFromKeys('W', 'S', 'A', 'D', 0x01000020, 0.5f)};
+    const auto sdl_btn = Common::ParamPackage{
+        "engine:sdl,guid:030000005e0400008e02000014010000,port:0,button:0"};
+    const auto sdl_stick = Common::ParamPackage{
+        "engine:sdl,guid:030000005e0400008e02000014010000,port:0,axis_x:0,axis_y:1"};
+    const auto sdl_motion = Common::ParamPackage{
+        "engine:sdl,guid:030000005e0400008e02000014010000,port:0,motion:0"};
+
+    std::atomic_bool stop{false};
+    std::atomic<int> pumps{0};
+
+    std::thread pump_thread([&] {
+        bool down = false;
+        while (!stop.load(std::memory_order_relaxed)) {
+            input.PumpEvents();
+            if (auto* kb = input.GetKeyboard()) {
+                if (down) {
+                    kb->ReleaseKey('W');
+                    kb->ReleaseKey('C');
+                } else {
+                    kb->PressKey('W');
+                    kb->PressKey('C');
+                }
+                down = !down;
+            }
+            pumps.fetch_add(1, std::memory_order_relaxed);
+        }
+    });
+
+    std::thread hid_thread([&] {
+        while (!stop.load(std::memory_order_relaxed)) {
+            controller.StatusUpdate();
+            controller.SetLedPattern();
+            static_cast<void>(controller.SetVibration(false));
+            static_cast<void>(input.GetInputDevices());
+        }
+    });
+
+    for (int iter = 0; iter < 60; ++iter) {
+        const bool to_keyboard = (iter % 2) == 0;
+        for (int i = 0; i < Settings::NativeButton::NumButtons; ++i) {
+            controller.SetButtonParam(i, to_keyboard ? kb_a : sdl_btn, false);
+        }
+        for (int i = 0; i < Settings::NativeAnalog::NumAnalogs; ++i) {
+            controller.SetStickParam(i, to_keyboard ? kb_stick : sdl_stick, false);
+        }
+        for (int i = 0; i < Settings::NativeMotion::NumMotions; ++i) {
+            controller.SetMotionParam(i, to_keyboard ? Common::ParamPackage{} : sdl_motion, false);
+        }
+        controller.ReloadInput();
+    }
+
+    stop.store(true, std::memory_order_relaxed);
+    pump_thread.join();
+    hid_thread.join();
+
+    controller.UnloadInput();
+    input.Shutdown();
+
+    Check(pumps.load() > 0, "input: concurrent keyboard/controller reload under PumpEvents and HID updates");
+}
+
 int main() {
     const char* tmp = std::getenv("TMPDIR");
     const auto dir = std::filesystem::path(tmp ? tmp : ".") / "harbor-setup-selftest";
@@ -581,6 +660,7 @@ int main() {
     TestConsoleTheme(dir);
     TestChime();
     TestInputStore(dir);
+    TestKeyboardSwitchThreadSafety();
 
     std::filesystem::remove_all(dir);
     if (failures) {

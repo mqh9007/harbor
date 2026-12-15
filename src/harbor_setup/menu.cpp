@@ -498,13 +498,15 @@ void ReadInput(MenuActivity* activity) {
 /// While the menu is open the console gets no input: its controllers are in Eden's configuration
 /// mode (Eden's own mapping dialog does the same) and the touch screen is the menu's.
 void TakeConsoleInput(bool take) {
-    auto& hid = menu_host->System().HIDCore();
-    for (std::size_t index = 0; index < ControllerCount; index++) {
-        if (auto* controller = hid.GetEmulatedControllerByIndex(index)) {
-            take ? controller->EnableConfiguration() : controller->DisableConfiguration();
+    menu_host->OnInputThread([take] {
+        auto& hid = menu_host->System().HIDCore();
+        for (std::size_t index = 0; index < ControllerCount; index++) {
+            if (auto* controller = hid.GetEmulatedControllerByIndex(index)) {
+                take ? controller->EnableConfiguration() : controller->DisableConfiguration();
+            }
         }
-    }
-    hid.GetEmulatedConsole()->SetHostOwnsTouch(take);
+        hid.GetEmulatedConsole()->SetHostOwnsTouch(take);
+    });
 }
 
 std::pair<int, int> ConsoleResolution() {

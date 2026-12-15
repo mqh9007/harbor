@@ -15,6 +15,7 @@
 #include <QSettings>
 #include <QStyleHints>
 #include <QSurfaceFormat>
+#include <QThread>
 #include <QTimer>
 #include <QWidget>
 
@@ -92,6 +93,16 @@ HarborMenu::HarborMenu(QWidget* window_, InputCommon::InputSubsystem& input_, Ho
     show_fps = ReadFlag("show_fps");
     show_device_line = ReadFlag("show_device_line");
     controls_hint_seen = ReadFlag("controls_hint_seen");
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+    auto* hints = QGuiApplication::styleHints();
+    platform_dark_theme.store(hints->colorScheme() == Qt::ColorScheme::Dark);
+    QObject::connect(hints, &QStyleHints::colorSchemeChanged, window,
+                     [this](Qt::ColorScheme scheme) {
+                         platform_dark_theme.store(scheme == Qt::ColorScheme::Dark);
+                     });
+#else
+    platform_dark_theme.store(QGuiApplication::palette().color(QPalette::Window).lightness() < 128);
+#endif
     // Before MenuSetHost: the menu's thread starts there and asks for its context at once.
     gl_surface = std::make_unique<QOffscreenSurface>();
     gl_surface->setFormat(MenuGlFormat());
@@ -111,6 +122,16 @@ HarborMenu::HarborMenu(QWidget* window_, InputCommon::InputSubsystem& input_, Ho
 }
 
 HarborMenu::~HarborMenu() {
+    {
+        std::scoped_lock lk{gui_sync_mutex};
+        gui_shutting_down.store(true);
+        if (active_gui_wait) {
+            std::scoped_lock plk{active_gui_wait->mutex};
+            active_gui_wait->work = nullptr;
+            active_gui_wait->done = true;
+            active_gui_wait->cv.notify_all();
+        }
+    }
     auto& hid = QtCommon::system->HIDCore();
     if (player1_callback >= 0) {
         hid.GetEmulatedController(Core::HID::NpadIdType::Player1)->DeleteCallback(player1_callback);
@@ -189,6 +210,53 @@ void HarborMenu::OnGui(std::function<void()> work) {
     QMetaObject::invokeMethod(window, std::move(work), Qt::QueuedConnection);
 }
 
+void HarborMenu::OnInputThread(std::function<void()> work) {
+    if (!work) {
+        return;
+    }
+    if (!window || QThread::currentThread() == window->thread()) {
+        work();
+        return;
+    }
+    auto pending = std::make_shared<PendingGuiWork>();
+    pending->work = std::move(work);
+    {
+        std::scoped_lock lk{gui_sync_mutex};
+        if (gui_shutting_down.load()) {
+            return;
+        }
+        active_gui_wait = pending;
+    }
+    const bool queued = QMetaObject::invokeMethod(
+        window,
+        [pending] {
+            std::function<void()> task;
+            {
+                std::scoped_lock lk{pending->mutex};
+                task = std::move(pending->work);
+            }
+            if (task) {
+                task();
+            }
+            {
+                std::scoped_lock lk{pending->mutex};
+                pending->done = true;
+            }
+            pending->cv.notify_all();
+        },
+        Qt::QueuedConnection);
+    if (queued) {
+        std::unique_lock lk{pending->mutex};
+        pending->cv.wait(lk, [&pending] { return pending->done; });
+    }
+    {
+        std::scoped_lock lk{gui_sync_mutex};
+        if (active_gui_wait.get() == pending.get()) {
+            active_gui_wait.reset();
+        }
+    }
+}
+
 Core::System& HarborMenu::System() {
     return *QtCommon::system;
 }
@@ -198,11 +266,7 @@ InputCommon::InputSubsystem& HarborMenu::Input() {
 }
 
 bool HarborMenu::PlatformDarkTheme() {
-#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
-    return QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
-#else
-    return QGuiApplication::palette().color(QPalette::Window).lightness() < 128;
-#endif
+    return platform_dark_theme.load();
 }
 
 void HarborMenu::SaveConfig() {
@@ -440,7 +504,51 @@ std::optional<HarborSetup::KeyboardDefaults> HarborMenu::DefaultKeyboard() {
 }
 
 std::string HarborMenu::KeyName(int code) {
-    return QKeySequence(code).toString(QKeySequence::NativeText).toStdString();
+    if (code == 0) {
+        return {};
+    }
+    if (code == Qt::Key_Space) {
+        return "Space";
+    }
+    if (code > Qt::Key_Space && code <= Qt::Key_AsciiTilde) {
+        return std::string(1, static_cast<char>(code));
+    }
+    if (code >= Qt::Key_F1 && code <= Qt::Key_F24) {
+        return "F" + std::to_string(code - Qt::Key_F1 + 1);
+    }
+    switch (code) {
+    case Qt::Key_Escape: return "Esc";
+    case Qt::Key_Tab: return "Tab";
+    case Qt::Key_Backtab: return "Backtab";
+    case Qt::Key_Backspace: return "Backspace";
+    case Qt::Key_Return: return "Return";
+    case Qt::Key_Enter: return "Enter";
+    case Qt::Key_Insert: return "Ins";
+    case Qt::Key_Delete: return "Del";
+    case Qt::Key_Pause: return "Pause";
+    case Qt::Key_Print: return "Print";
+    case Qt::Key_Home: return "Home";
+    case Qt::Key_End: return "End";
+    case Qt::Key_Left: return "Left";
+    case Qt::Key_Up: return "Up";
+    case Qt::Key_Right: return "Right";
+    case Qt::Key_Down: return "Down";
+    case Qt::Key_PageUp: return "PgUp";
+    case Qt::Key_PageDown: return "PgDown";
+    case Qt::Key_Shift: return "Shift";
+    case Qt::Key_Control: return "Ctrl";
+    case Qt::Key_Meta: return "Meta";
+    case Qt::Key_Alt: return "Alt";
+    case Qt::Key_CapsLock: return "CapsLock";
+    case Qt::Key_NumLock: return "NumLock";
+    case Qt::Key_ScrollLock: return "ScrollLock";
+    default: break;
+    }
+    std::string name;
+    OnInputThread([code, &name] {
+        name = QKeySequence(code).toString(QKeySequence::PortableText).toStdString();
+    });
+    return name;
 }
 
 void HarborMenu::ConsoleAction(const std::string& name) {
