@@ -153,7 +153,7 @@ jobs:
       - name: Clean-container portability smoke test
         run: |
           set -euo pipefail
-          docker run --rm -v "$PWD/dist-out:/out:ro" docker.io/library/ubuntu:24.04 bash -euo pipefail -c "
+          docker run --rm -v "$PWD/dist-out:/out:ro" public.ecr.aws/ubuntu/ubuntu:24.04 bash -euo pipefail -c "
             export DEBIAN_FRONTEND=noninteractive
             apt-get update -qq && apt-get install -y -qq --no-install-recommends \
               zstd libgl1 libegl1 libopengl0 libglx0 libvulkan1 libx11-6 libxcb1 libxext6 \
@@ -163,7 +163,8 @@ jobs:
             (cd /out && sha256sum -c 'harbor-${TAG}-linux-${ARCH}.sha256')
             test ! -e /test/usr/bin/eden-cli
             test ! -e /test/usr/bin/eden-room
-            MISSING=\$(ldd /test/usr/bin/harbor | grep 'not found' || true)
+            ! compgen -G '/test/usr/lib/libxcb-dri3.so*' >/dev/null
+            MISSING=\$(ldd /test/usr/bin/harbor /test/usr/plugins/platforms/libqxcb.so | grep 'not found' || true)
             test -z \"\$MISSING\"
           "
 

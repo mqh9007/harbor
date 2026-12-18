@@ -80,8 +80,10 @@ is_excluded_lib() {
     linux-vdso.so*|ld-linux-*.so*|libc.so*|libm.so*|libdl.so*|libpthread.so*|librt.so*|libresolv.so*|libutil.so*|libanl.so*|libnsl.so*|libcrypt.so*|\
     libstdc++.so*|libgcc_s.so*|\
     libGL.so*|libGLX.so*|libGLdispatch.so*|libEGL.so*|libOpenGL.so*|libvulkan.so*|libdrm.so*|libdrm_*.so*|libgbm.so*|\
-    libX11.so*|libX11-xcb.so*|libxcb.so*|libXext.so*|libwayland-client.so*|libwayland-egl.so*|libwayland-server.so*|\
-    libasound.so*|libudev.so*|libdbus-1.so*|libfontconfig.so*|libfreetype.so*|libexpat.so*|libuuid.so*|libz.so*|libgmp.so*|libgpg-error.so*)
+    libX11.so*|libX11-xcb.so*|libXau.so*|libXdmcp.so*|libXext.so*|\
+    libxcb.so*|libxcb-dri2.so*|libxcb-dri3.so*|libxcb-glx.so*|libxcb-present.so*|libxcb-randr.so*|libxcb-shm.so*|libxcb-sync.so*|libxcb-xfixes.so*|libxshmfence.so*|\
+    libwayland-client.so*|libwayland-egl.so*|libwayland-server.so*|\
+    libasound.so*|libudev.so*|libdbus-1.so*|libfontconfig.so*|libfreetype.so*|libexpat.so*|libuuid.so*|libz.so*|libzstd.so*|libelf.so*|libgmp.so*|libgpg-error.so*)
       return 0
       ;;
     *)
@@ -112,6 +114,15 @@ for _pass in 1 2 3 4; do
   find "$STAGING/usr/lib" -maxdepth 1 -type f -name '*.so*' | while read -r lib; do copy_deps "$lib"; done
   after=$(ls -1 "$STAGING/usr/lib" | wc -l)
   [ "$before" = "$after" ] && break
+done
+
+# Hygiene: ensure Mesa/DRI-shared XCB libraries are never bundled (stale Ubuntu 24.04
+# libxcb-dri3 breaks modern host Mesa RADV/ANV Vulkan ICD loading, e.g. on SteamOS).
+for mesa_shared in libxcb-dri3.so libxcb-glx.so libxcb-present.so libxcb-sync.so libxcb-xfixes.so libxcb-randr.so libxcb-shm.so; do
+  if compgen -G "$STAGING/usr/lib/${mesa_shared}*" >/dev/null; then
+    echo "ERROR: Mesa-shared library must not be bundled: $mesa_shared" >&2
+    exit 1
+  fi
 done
 
 # 4. Patch RPATHs to $ORIGIN-relative paths so bundle runs from any extracted folder

@@ -2259,7 +2259,7 @@ bool MainWindow::LoadROM(const QString& filename, Service::AM::FrontendAppletPar
                 this, tr("An error occurred initializing the video core."),
                 tr("This is usually caused by outdated GPU drivers. "
                    "Please see the log for more details. See: "
-                   "<a href='https://git.eden-emu.dev/eden-emu/eden/src/branch/master/docs/user/HowToAccessLogs.md'>"
+                   "<a href='https://docs.openpak.org/players/start-here/#7-diagnostics-and-getting-help-no-login-required'>"
                    "How to access log files</a>."));
             break;
         default:

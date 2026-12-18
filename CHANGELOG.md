@@ -3,6 +3,13 @@
 Only OpenPak's changes are listed; everything else is upstream Eden. `git log` stays the
 source of truth. Tags are `vX.Y.Z`; rc tags never build.
 
+## v0.3.25 — 2026-12-18
+
+- Fixed Harbor Linux portable builds (`linux-x86_64.tar.zst` / `linux-aarch64.tar.zst`) failing to initialize Vulkan (`An error occurred initializing the video core.`) on Steam Deck (SteamOS 3.9.5) and other modern Mesa Linux hosts:
+  - Excluded Mesa/DRI-shared XCB/X11 and driver-shared runtime libraries (`libxcb-dri2`, `libxcb-dri3`, `libxcb-glx`, `libxcb-present`, `libxcb-randr`, `libxcb-shm`, `libxcb-sync`, `libxcb-xfixes`, `libxshmfence`, `libXau`, `libXdmcp`, `libelf`, `libzstd`) from `scripts/harbor/bundle-linux.sh` so Ubuntu 24.04's older `libxcb-dri3.so.0` no longer shadows the host library and breaks `libvulkan_radeon.so` (`xcb_dri3_import_syncobj_checked`).
+  - Switched the Linux CI portability smoke test in `.github/workflows/harbor-build.yml` to `public.ecr.aws/ubuntu/ubuntu:24.04` (preventing Docker Hub challenge failures that dropped `linux-x86_64.tar.zst` from `v0.3.24`) and added assertions verifying `libxcb-dri3.so*` is not bundled and `libqxcb.so` resolves cleanly.
+  - Updated the `ErrorVideoCore` dialog's log-access link in `src/yuzu/main_window.cpp` to point to OpenPak's diagnostics documentation.
+
 ## v0.3.24 — 2026-12-15
 
 - Fixed a Windows crash when switching controller input to Keyboard in the Harbor menu:
