@@ -3,6 +3,10 @@
 Only OpenPak's changes are listed; everything else is upstream Eden. `git log` stays the
 source of truth. Tags are `vX.Y.Z`; rc tags never build.
 
+## Unreleased
+
+- Implement `sfdnsres` `GetNameInfoRequest` (cmd 7) and `GetNameInfoRequestWithOptions` (cmd 13) in `src/core/hle/service/sockets/sfdnsres.{h,cpp}` matching the Switch SDK IPC layouts, preventing PlayFab Party / Unreal Engine `getnameinfo()` calls from failing with an unimplemented service command error when joining online sessions (e.g., Grounded).
+
 ## v0.3.25 — 2026-12-18
 
 - Fixed Harbor Linux portable builds (`linux-x86_64.tar.zst` / `linux-aarch64.tar.zst`) failing to initialize Vulkan (`An error occurred initializing the video core.`) on Steam Deck (SteamOS 3.9.5) and other modern Mesa Linux hosts:

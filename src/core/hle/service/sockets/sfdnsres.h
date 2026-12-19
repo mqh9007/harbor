@@ -43,7 +43,9 @@ private:
     void GetGaiStringErrorRequest(HLERequestContext& ctx);
     void GetHostByNameRequestWithOptions(HLERequestContext& ctx);
     void GetAddrInfoRequest(HLERequestContext& ctx);
+    void GetNameInfoRequest(HLERequestContext& ctx);
     void GetAddrInfoRequestWithOptions(HLERequestContext& ctx);
+    void GetNameInfoRequestWithOptions(HLERequestContext& ctx);
     void ResolverSetOptionRequest(HLERequestContext& ctx);
     void ReportTelemetry(HLERequestContext& ctx);
     void QueryAddrInfoRequestWithOptions(HLERequestContext& ctx);
