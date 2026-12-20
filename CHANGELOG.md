@@ -3,7 +3,7 @@
 Only OpenPak's changes are listed; everything else is upstream Eden. `git log` stays the
 source of truth. Tags are `vX.Y.Z`; rc tags never build.
 
-## Unreleased
+## v0.3.26 — 2026-12-20
 
 - Fix real-firmware friend presence and Penne push delivery for Private Battles and joinable sessions (`openpak/prds#641`):
   - Implement `arp:r` cmd 5 (`ListApplicationInstanceId`) in `src/core/hle/service/glue/arp.{h,cpp}` returning live registered application process IDs so real firmware `friends` (`010000000000000E`) detects the running game and publishes `PLAYING` (state 2) with its full `appField` instead of `INACTIVE`.
