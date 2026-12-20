@@ -3,8 +3,9 @@
 Only OpenPak's changes are listed; everything else is upstream Eden. `git log` stays the
 source of truth. Tags are `vX.Y.Z`; rc tags never build.
 
-## Unreleased
+## v0.3.29 — 2026-12-20
 
+- Add built-in `S3PrivateXpIps` ExeFS patch (`src/core/file_sys/openpak_builtin_patches.cpp`, `openpak_builtin_patches_s3_pbxp.inc`) for Splatoon 3 (`0100C2500FC20000`, `v12.0.1`, build `90550D9101B015325E1A1C2D4195ADB462422D52`) matching `openpak/switch-patcher`'s `openpak_s3_private_xp` so 2–8 player Private Battles award normal XP, Cash, Weapon Licenses, Gear EXP, Catalog, and Weapon Freshness when OpenPak is enabled (`openpak/prds#624`).
 - Implement `ISslConnection::Poll` (`ssl` cmd 14) in `src/core/hle/service/ssl/ssl.cpp` using `SSLConnectionBackend::Pending()` and `Network::Poll()` with bounded wait so libHttpClient WebSocket clients (e.g., Minecraft Legends NetherNet signaling) observe TLS read/write readiness instead of spinning on a stubbed zero-event response (`openpak/prds#648`).
 
 ## v0.3.28 — 2026-12-20
