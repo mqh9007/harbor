@@ -792,6 +792,23 @@ void TryTransformSwizzleIfNeeded(PixelFormat format, std::array<SwizzleSource, 4
     return VK_FORMAT_R32_UINT;
 }
 
+[[nodiscard]] u32 BytesPerTexel(Shader::ImageFormat format) {
+    switch (format) {
+    case Shader::ImageFormat::R8_SINT:
+    case Shader::ImageFormat::R8_UINT:
+        return 1;
+    case Shader::ImageFormat::R16_UINT:
+    case Shader::ImageFormat::R16_SINT:
+        return 2;
+    case Shader::ImageFormat::R32G32_UINT:
+        return 8;
+    case Shader::ImageFormat::R32G32B32A32_UINT:
+        return 16;
+    default:
+        return 4;
+    }
+}
+
 void BlitScale(Scheduler& scheduler, VkImage src_image, VkImage dst_image, const ImageInfo& info,
                VkImageAspectFlags aspect_mask, const Settings::ResolutionScalingInfo& resolution,
                bool up_scaling = true) {
@@ -1255,7 +1272,8 @@ void TextureCacheRuntime::ReinterpretImage(Image& dst, Image& src,
 
         cmdbuf.PipelineBarrier(vk::PIPELINE_STAGE_GRAPHICS_COMPUTE_TRANSFER, VK_PIPELINE_STAGE_TRANSFER_BIT,
                        0, READ_BARRIER, {}, middle_out_barrier);
-        cmdbuf.CopyBufferToImage(copy_buffer, dst_image, VK_IMAGE_LAYOUT_GENERAL, vk_out_copies);
+        cmdbuf.CopyBufferToImage(copy_buffer, dst_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                                 vk_out_copies);
         cmdbuf.PipelineBarrier(VK_PIPELINE_STAGE_TRANSFER_BIT, vk::PIPELINE_STAGE_GRAPHICS_COMPUTE,
                        0, {}, {}, post_barriers);
     });
@@ -1544,19 +1562,23 @@ void TextureCacheRuntime::CopyImage(Image& dst, Image& src,
     // As per the size-compatible formats section of vulkan, copy manually via ReinterpretImage
     // these images that aren't size-compatible
     if (BytesPerBlock(src.info.format) != BytesPerBlock(dst.info.format)) {
-#ifdef _WIN32
-        // On Windows, linear images cause device loss when used in image copies.
-        // Tested with TitleID: 0x010067300059A00 (Mario + Rabbids Kingdom Battle)
-        if (src.info.type == ImageType::Linear || dst.info.type == ImageType::Linear) {
-            return;
-        }
-#endif
-        auto oneCopy = VideoCommon::ImageCopy{
+        // Copy the whole image, clamped to the texels the source can provide. ReinterpretImage
+        // rescales the source width by the format ratio, so an unclamped destination-sized copy
+        // would read past the source image and fill destination rows out of order.
+        const u32 bpp_src = BytesPerBlock(src.info.format) / DefaultBlockWidth(src.info.format);
+        const u32 bpp_dst = BytesPerBlock(dst.info.format) / DefaultBlockWidth(dst.info.format);
+        const VideoCommon::ImageCopy one_copy{
             .src_offset = VideoCommon::Offset3D(0, 0, 0),
             .dst_offset = VideoCommon::Offset3D(0, 0, 0),
-            .extent = dst.info.size
+            .extent =
+                {
+                    .width = (std::min)(dst.info.size.width,
+                                        src.info.size.width * bpp_src / bpp_dst),
+                    .height = (std::min)(dst.info.size.height, src.info.size.height),
+                    .depth = (std::min)(dst.info.size.depth, src.info.size.depth),
+                },
         };
-        return ReinterpretImage(dst, src, std::span{&oneCopy, 1});
+        return ReinterpretImage(dst, src, std::span{&one_copy, 1});
     }
     boost::container::small_vector<VkImageCopy, 16> vk_copies(copies.size());
     const VkImageAspectFlags aspect_mask = dst.AspectMask();
@@ -2678,6 +2700,13 @@ VkImageView ImageView::ColorView() {
 VkImageView ImageView::StorageView(Shader::TextureType texture_type,
                                    Shader::ImageFormat image_format) {
     if (image_handle) {
+        // A typed view must have the same texel size as the image to be view compatible.
+        // Games can bind an image with a different size than the shader's load/store (Civilization
+        // VII binds an A2B10G10R10 image to a 64-bit load), so fall back to the image format there.
+        if (image_format != Shader::ImageFormat::Typeless &&
+            BytesPerTexel(image_format) != VideoCore::Surface::BytesPerBlock(format)) {
+            image_format = Shader::ImageFormat::Typeless;
+        }
         if (image_format == Shader::ImageFormat::Typeless) {
             if (!typeless_storage_view) {
                 auto info = MaxwellToVK::SurfaceFormat(*device, FormatType::Optimal, true, format);

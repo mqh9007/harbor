@@ -340,6 +340,8 @@ void RendererVulkan::Report() const {
     LOG_INFO(Render_Vulkan, "Device: {}", model_name);
     LOG_INFO(Render_Vulkan, "Vulkan: {}", api_version);
     LOG_INFO(Render_Vulkan, "Available VRAM: {:.2f} GiB", available_vram);
+    LOG_INFO(Render_Vulkan, "Depth clip enable (VK_EXT_depth_clip_enable): {}",
+             device.IsExtDepthClipEnableSupported() ? "supported" : "not supported");
 }
 
 vk::Buffer RendererVulkan::RenderToBuffer(std::span<const Tegra::FramebufferConfig> framebuffers,
@@ -435,6 +437,8 @@ void RendererVulkan::RenderAppletCaptureLayer(
     scheduler.RequestOutsideRenderPassOperationContext();
     blit_applet.DrawToFrame(device, rasterizer, &applet_frame, capture_layers, VideoCore::Capture::Layout, 1,
                             CaptureFormat);
+    // The game keeps recording in this command buffer when the window is not shown
+    scheduler.InvalidateState();
 }
 
 } // namespace Vulkan
