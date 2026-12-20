@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <memory>
 #include <mutex>
 
@@ -1920,9 +1921,25 @@ void RasterizerVulkan::UpdateStencilTestEnable(Tegra::Engines::Maxwell3D::Regs& 
 
 void RasterizerVulkan::UpdateVertexInput(Tegra::Engines::Maxwell3D::Regs& regs) {
     auto& dirty{maxwell3d->dirty.flags};
-    const bool vertex_input_dirty = dirty[Dirty::VertexInput];
-    const bool vertex_buffers_dirty = dirty[VideoCommon::Dirty::VertexBuffers];
-    if (!vertex_input_dirty && !vertex_buffers_dirty) {
+    const bool align_stride = device.NeedsVertexStrideAlignment();
+    const auto effective_stride = [align_stride](u32 stride) noexcept -> u32 {
+        return align_stride && stride != 0 ? (stride + 3U) & ~3U : stride;
+    };
+    bool record = dirty[Dirty::VertexInput] || dirty[VideoCommon::Dirty::VertexBuffers];
+    if (!record) {
+        // Dynamic vertex input pipelines omit VK_DYNAMIC_STATE_VERTEX_INPUT_BINDING_STRIDE_EXT,
+        // and BindGraphicsVertexBuffers clears Dirty::VertexBuffers before UpdateVertexInput runs.
+        // Re-record whenever any active stream's stride changed since the last SetVertexInputEXT.
+        for (u32 streams = input_stride_streams; streams != 0; streams &= streams - 1) {
+            const u32 stream = static_cast<u32>(std::countr_zero(streams));
+            if (effective_stride(regs.vertex_streams[stream].stride.Value()) !=
+                input_strides[stream]) {
+                record = true;
+                break;
+            }
+        }
+    }
+    if (!record) {
         return;
     }
     dirty[Dirty::VertexInput] = false;
@@ -1937,13 +1954,14 @@ void RasterizerVulkan::UpdateVertexInput(Tegra::Engines::Maxwell3D::Regs& regs) 
         static_cast<u32>(std::min<size_t>(Maxwell::NumVertexArrays,
                                           device.GetMaxVertexInputBindings()));
 
-
+    u32 active_streams = 0;
     for (u32 index = 0; index < max_attributes; ++index) {
         const Maxwell::VertexAttribute attribute{regs.vertex_attrib_format[index]};
         const u32 binding{attribute.buffer};
         if (attribute.constant || binding >= max_bindings) {
             continue;
         }
+        active_streams |= 1U << binding;
         attributes.push_back({
             .sType = VK_STRUCTURE_TYPE_VERTEX_INPUT_ATTRIBUTE_DESCRIPTION_2_EXT,
             .pNext = nullptr,
@@ -1956,16 +1974,19 @@ void RasterizerVulkan::UpdateVertexInput(Tegra::Engines::Maxwell3D::Regs& regs) 
 
     for (u32 binding = 0; binding < max_bindings; ++binding) {
         const auto& input_binding{regs.vertex_streams[binding]};
+        const u32 vertex_stride = effective_stride(input_binding.stride.Value());
+        input_strides[binding] = vertex_stride;
         const bool is_instanced{regs.vertex_stream_instances.IsInstancingEnabled(binding)};
         bindings.push_back({
             .sType = VK_STRUCTURE_TYPE_VERTEX_INPUT_BINDING_DESCRIPTION_2_EXT,
             .pNext = nullptr,
             .binding = binding,
-            .stride = input_binding.stride,
+            .stride = vertex_stride,
             .inputRate = is_instanced ? VK_VERTEX_INPUT_RATE_INSTANCE : VK_VERTEX_INPUT_RATE_VERTEX,
             .divisor = is_instanced ? input_binding.frequency : 1,
         });
     }
+    input_stride_streams = active_streams;
 
     for (size_t index = 0; index < Maxwell::NumVertexAttributes; ++index) {
         dirty[Dirty::VertexAttribute0 + index] = false;

@@ -230,6 +230,13 @@ private:
     std::array<VideoCommon::ImageViewId, MAX_IMAGE_VIEWS> image_view_ids;
     boost::container::static_vector<VkSampler, MAX_TEXTURES> sampler_handles;
 
+    // Effective vertex stream strides last recorded via vkCmdSetVertexInputEXT, and the bitmask
+    // of active streams referenced by attributes in that call. Dynamic vertex input pipelines
+    // omit VK_DYNAMIC_STATE_VERTEX_INPUT_BINDING_STRIDE_EXT, so vkCmdSetVertexInputEXT is the
+    // only place the host receives strides even when extended dynamic state is supported.
+    std::array<u32, Tegra::Engines::Maxwell3D::Regs::NumVertexArrays> input_strides{};
+    u32 input_stride_streams{};
+
     u32 draw_counter = 0;
 };
 

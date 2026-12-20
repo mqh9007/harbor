@@ -1,0 +1,55 @@
+// SPDX-FileCopyrightText: Copyright 2026 tobagin
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#version 450
+
+layout(local_size_x = 128) in;
+
+layout(push_constant) uniform Params {
+    uint stride;
+    uint aligned_stride;
+    uint vertex_count;
+    uint source_offset;
+    uint source_end;
+} params;
+
+layout(std430, binding = 0) readonly buffer SourceBuffer {
+    uint words[];
+} source_buffer;
+
+layout(std430, binding = 1) writeonly buffer DestinationBuffer {
+    uint words[];
+} destination_buffer;
+
+uint read_byte(uint byte_offset) {
+    if (byte_offset >= params.source_end) {
+        return 0u;
+    }
+    uint word = source_buffer.words[byte_offset >> 2];
+    return (word >> ((byte_offset & 3u) * 8u)) & 0xffu;
+}
+
+void main() {
+    uint output_word =
+        (gl_WorkGroupID.y * gl_NumWorkGroups.x + gl_WorkGroupID.x) * 128u + gl_LocalInvocationID.x;
+    uint output_byte = output_word * 4u;
+    uint output_size = params.vertex_count * params.aligned_stride;
+    if (output_byte >= output_size) {
+        return;
+    }
+
+    uint packed = 0u;
+    for (uint component = 0u; component < 4u; ++component) {
+        uint destination_byte = output_byte + component;
+        if (destination_byte >= output_size) {
+            break;
+        }
+        uint vertex = destination_byte / params.aligned_stride;
+        uint byte_in_vertex = destination_byte % params.aligned_stride;
+        uint value = byte_in_vertex < params.stride
+                         ? read_byte(params.source_offset + vertex * params.stride + byte_in_vertex)
+                         : 0u;
+        packed |= value << (component * 8u);
+    }
+    destination_buffer.words[output_word] = packed;
+}

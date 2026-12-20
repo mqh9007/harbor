@@ -329,6 +329,20 @@ public:
         return properties.properties.driverVersion;
     }
 
+    /// Returns the PCI vendor ID (0x1002 = AMD, 0x10DE = NVIDIA, 0x8086 = Intel).
+    u32 GetVendorID() const {
+        return properties.properties.vendorID;
+    }
+
+    /// Returns true on AMD/Xclipse hardware that misreads vertex streams whose stride is not a
+    /// multiple of 4 bytes (Splatoon 3).
+    bool NeedsVertexStrideAlignment() const noexcept {
+        const VkDriverId driver_id = GetDriverID();
+        return GetVendorID() == 0x1002 || driver_id == VK_DRIVER_ID_AMD_PROPRIETARY ||
+               driver_id == VK_DRIVER_ID_AMD_OPEN_SOURCE || driver_id == VK_DRIVER_ID_MESA_RADV ||
+               driver_id == VK_DRIVER_ID_SAMSUNG_PROPRIETARY;
+    }
+
     /// Returns the device name.
     std::string_view GetModelName() const {
         return properties.properties.deviceName;

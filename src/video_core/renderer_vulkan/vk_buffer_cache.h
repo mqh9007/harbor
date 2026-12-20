@@ -151,7 +151,8 @@ public:
 
     void BindQuadIndexBuffer(PrimitiveTopology topology, u32 first, u32 count);
 
-    void BindVertexBuffer(u32 index, VkBuffer buffer, u32 offset, u32 size, u32 stride);
+    void BindVertexBuffer(u32 index, VkBuffer buffer, u32 offset, u32 size, u32 stride,
+                          VkDeviceSize buffer_size = 0);
 
     void BindVertexBuffers(VideoCommon::HostBindings<Buffer>& bindings);
 
@@ -250,6 +251,8 @@ private:
 
     void ReserveNullBuffer();
     vk::Buffer CreateNullBuffer();
+    bool RealignVertexBuffer(u32 binding_index, VkBuffer& handle, VkDeviceSize& offset,
+                             VkDeviceSize& size, VkDeviceSize& stride, VkDeviceSize source_range);
 
     const Device& device;
     MemoryAllocator& memory_allocator;
@@ -261,6 +264,14 @@ private:
     std::shared_ptr<QuadStripIndexBuffer> quad_strip_index_buffer;
 
     vk::Buffer null_buffer;
+
+    // AMD/Xclipse vertex stride workaround (Splatoon 3): per-binding 4-byte-aligned copies.
+    struct AlignedVertexBuffer {
+        vk::Buffer buffer;
+        VkDeviceSize capacity{};
+    };
+    std::array<AlignedVertexBuffer, VideoCommon::NUM_VERTEX_BUFFERS> aligned_vertex_buffers;
+    std::unique_ptr<VertexStridePass> vertex_stride_pass;
 
     std::unique_ptr<Uint8Pass> uint8_pass;
     QuadIndexedPass quad_index_pass;

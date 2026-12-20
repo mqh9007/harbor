@@ -791,7 +791,7 @@ void BufferCache<P>::BindHostVertexBuffer(u32 index, Buffer& buffer, u32 offset,
     if constexpr (IS_OPENGL) {
         runtime.BindVertexBuffer(index, buffer, offset, size, stride);
     } else {
-        runtime.BindVertexBuffer(index, buffer.Handle(), offset, size, stride);
+        runtime.BindVertexBuffer(index, buffer.Handle(), offset, size, stride, buffer.SizeBytes());
     }
 }
 

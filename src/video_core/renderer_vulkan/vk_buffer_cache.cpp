@@ -7,9 +7,11 @@
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <limits>
 #include <span>
 #include <vector>
 
+#include "common/div_ceil.h"
 #include "video_core/buffer_cache/buffer_cache_base.h"
 #include "video_core/renderer_vulkan/vk_buffer_cache.h"
 
@@ -358,6 +360,10 @@ BufferCacheRuntime::BufferCacheRuntime(const Device& device_, MemoryAllocator& m
       quad_index_pass(device, scheduler, descriptor_pool, staging_pool,
                       compute_pass_descriptor_queue),
       multi_range_buffers(device_) {
+    if (device.NeedsVertexStrideAlignment()) {
+        vertex_stride_pass = std::make_unique<VertexStridePass>(
+            device, scheduler, descriptor_pool, compute_pass_descriptor_queue);
+    }
     const VkDriverIdKHR driver_id = device.GetDriverID();
     limit_dynamic_storage_buffers = driver_id == VK_DRIVER_ID_QUALCOMM_PROPRIETARY ||
                                     driver_id == VK_DRIVER_ID_ARM_PROPRIETARY;
@@ -625,25 +631,78 @@ void BufferCacheRuntime::BindQuadIndexBuffer(PrimitiveTopology topology, u32 fir
     }
 }
 
-void BufferCacheRuntime::BindVertexBuffer(u32 index, VkBuffer buffer, u32 offset, u32 size, u32 stride) {
+bool BufferCacheRuntime::RealignVertexBuffer(u32 binding_index, VkBuffer& handle,
+                                             VkDeviceSize& offset, VkDeviceSize& size,
+                                             VkDeviceSize& stride, VkDeviceSize source_range) {
+    if (!vertex_stride_pass || binding_index >= aligned_vertex_buffers.size() ||
+        handle == VK_NULL_HANDLE || stride == 0 || (stride & 3U) == 0 || size == 0) {
+        return false;
+    }
+    const u64 aligned_stride = (stride + 3ULL) & ~3ULL;
+    const u64 vertex_count = Common::DivCeil(size, stride);
+    const u64 aligned_size = vertex_count * aligned_stride;
+    const u64 source_end_u64 = (std::min)(offset + size, source_range);
+    const u32 max_u32 = (std::numeric_limits<u32>::max)();
+    const u64 max_ssbo = device.GetMaxStorageBufferRange();
+    if (vertex_count == 0 || vertex_count > max_u32 || offset > max_u32 ||
+        source_end_u64 > max_u32 || source_range > max_ssbo || aligned_size > max_ssbo) {
+        return false;
+    }
+    auto& aligned = aligned_vertex_buffers[binding_index];
+    if (aligned.capacity < aligned_size) {
+        scheduler.Finish();
+        const VkBufferCreateInfo buffer_ci{
+            .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+            .pNext = nullptr,
+            .flags = 0,
+            .size = aligned_size,
+            .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
+            .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+            .queueFamilyIndexCount = 0,
+            .pQueueFamilyIndices = nullptr,
+        };
+        aligned.buffer = memory_allocator.CreateBuffer(buffer_ci, MemoryUsage::DeviceLocal);
+        aligned.capacity = aligned_size;
+    }
+    vertex_stride_pass->Run(handle, source_range, *aligned.buffer, aligned_size,
+                            static_cast<u32>(offset), static_cast<u32>(source_end_u64),
+                            static_cast<u32>(stride), static_cast<u32>(aligned_stride),
+                            static_cast<u32>(vertex_count));
+    handle = *aligned.buffer;
+    offset = 0;
+    size = aligned_size;
+    stride = aligned_stride;
+    return true;
+}
+
+void BufferCacheRuntime::BindVertexBuffer(u32 index, VkBuffer buffer, u32 offset, u32 size,
+                                          u32 stride, VkDeviceSize buffer_size) {
     if (index >= device.GetMaxVertexInputBindings()) {
         return;
     }
+    VkDeviceSize vk_offset = offset;
+    VkDeviceSize vk_size = size;
+    VkDeviceSize vk_stride = stride;
+    if (buffer != VK_NULL_HANDLE) {
+        const VkDeviceSize source_range =
+            buffer_size != 0 ? buffer_size
+                             : static_cast<VkDeviceSize>(offset) + static_cast<VkDeviceSize>(size);
+        RealignVertexBuffer(index, buffer, vk_offset, vk_size, vk_stride, source_range);
+    }
     if (device.IsExtExtendedDynamicStateSupported()) {
-        scheduler.Record([index, buffer, offset, size, stride](vk::CommandBuffer cmdbuf) {
-            const VkDeviceSize vk_offset = buffer != VK_NULL_HANDLE ? offset : 0;
-            const VkDeviceSize vk_size = buffer != VK_NULL_HANDLE ? size : VK_WHOLE_SIZE;
-            const VkDeviceSize vk_stride = stride;
-            cmdbuf.BindVertexBuffers2EXT(index, 1, &buffer, &vk_offset, &vk_size, &vk_stride);
+        scheduler.Record([index, buffer, vk_offset, vk_size, vk_stride](vk::CommandBuffer cmdbuf) {
+            const VkDeviceSize bind_offset = buffer != VK_NULL_HANDLE ? vk_offset : 0;
+            const VkDeviceSize bind_size = buffer != VK_NULL_HANDLE ? vk_size : VK_WHOLE_SIZE;
+            cmdbuf.BindVertexBuffers2EXT(index, 1, &buffer, &bind_offset, &bind_size, &vk_stride);
         });
     } else {
         if (!device.HasNullDescriptor() && buffer == VK_NULL_HANDLE) {
             ReserveNullBuffer();
             buffer = *null_buffer;
-            offset = 0;
+            vk_offset = 0;
         }
-        scheduler.Record([index, buffer, offset](vk::CommandBuffer cmdbuf) {
-            cmdbuf.BindVertexBuffer(index, buffer, offset);
+        scheduler.Record([index, buffer, vk_offset](vk::CommandBuffer cmdbuf) {
+            cmdbuf.BindVertexBuffer(index, buffer, vk_offset);
         });
     }
 }
@@ -652,6 +711,13 @@ void BufferCacheRuntime::BindVertexBuffers(VideoCommon::HostBindings<Buffer>& bi
     boost::container::static_vector<VkBuffer, VideoCommon::NUM_VERTEX_BUFFERS> buffer_handles(bindings.buffers.size());
     for (u32 i = 0; i < bindings.buffers.size(); ++i) {
         auto handle = bindings.buffers[i]->Handle();
+        if (handle != VK_NULL_HANDLE &&
+            RealignVertexBuffer(bindings.min_index + i, handle, bindings.offsets[i],
+                                bindings.sizes[i], bindings.strides[i],
+                                bindings.buffers[i]->SizeBytes())) {
+            buffer_handles[i] = handle;
+            continue;
+        }
         if (handle == VK_NULL_HANDLE) {
             bindings.offsets[i] = 0;
             bindings.sizes[i] = VK_WHOLE_SIZE;
