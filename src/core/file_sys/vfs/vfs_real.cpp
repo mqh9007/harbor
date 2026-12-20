@@ -360,6 +360,23 @@ bool RealVfsFile::IsReadable() const {
 }
 
 std::size_t RealVfsFile::Read(u8* data, std::size_t length, std::size_t offset) const {
+    if (length == 0) {
+        return 0;
+    }
+    if (perms == OpenMode::Read) {
+        std::shared_ptr<FS::IOFile> file;
+        {
+            auto lk = base.RefreshReference(path, perms, *reference);
+            file = reference->file;
+        }
+        if (!file) {
+            return 0;
+        }
+#ifdef _WIN32
+        std::scoped_lock io_lk{reference->io_mutex};
+#endif
+        return file->ReadAt(data, length, offset);
+    }
     auto lk = base.RefreshReference(path, perms, *reference);
     if (!reference->file || !reference->file->Seek(static_cast<s64>(offset))) {
         return 0;

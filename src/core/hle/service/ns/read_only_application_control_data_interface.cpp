@@ -6,9 +6,12 @@
 
 #include <algorithm>
 #include <cstring>
-#include <vector>
+#include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
+#include <unordered_map>
+#include <vector>
 
 #include "common/redact.h"
 #include "common/stb.h"
@@ -99,6 +102,74 @@ void SanitizeJPEGImageSize(std::vector<u8>& image) {
     }
 }
 
+struct CachedControlData {
+    std::vector<u8> nacp_raw;
+    std::vector<u8> icon_raw;
+    std::vector<u8> icon_sanitized;
+    bool has_sanitized = false;
+    FileSys::LanguageEntry language_entry{};
+};
+
+struct ControlDataCache {
+    std::mutex mutex;
+    std::unordered_map<u64, std::shared_ptr<CachedControlData>> entries;
+};
+
+ControlDataCache& GetControlDataCache() {
+    static ControlDataCache cache;
+    return cache;
+}
+
+std::shared_ptr<CachedControlData> GetCachedApplicationControl(Core::System& system,
+                                                               u64 application_id,
+                                                               bool need_sanitized_icon = false) {
+    auto& cache = GetControlDataCache();
+    {
+        std::scoped_lock lk{cache.mutex};
+        if (auto it = cache.entries.find(application_id); it != cache.entries.end()) {
+            auto entry = it->second;
+            if (!need_sanitized_icon || entry->has_sanitized || entry->icon_raw.empty()) {
+                return entry;
+            }
+            auto sanitized = entry->icon_raw;
+            SanitizeJPEGImageSize(sanitized);
+            entry->icon_sanitized = std::move(sanitized);
+            entry->has_sanitized = true;
+            return entry;
+        }
+    }
+
+    const auto metadata = GetApplicationControlMetadata(system, application_id);
+    if (metadata.first == nullptr && metadata.second == nullptr) {
+        return nullptr;
+    }
+
+    auto entry = std::make_shared<CachedControlData>();
+    if (metadata.first != nullptr) {
+        entry->nacp_raw = metadata.first->GetRawBytes();
+        entry->language_entry = metadata.first->GetLanguageEntry();
+    }
+    if (metadata.second != nullptr) {
+        const size_t full_size = metadata.second->GetSize();
+        if (full_size > 0) {
+            entry->icon_raw.resize(full_size);
+            metadata.second->Read(entry->icon_raw.data(), full_size, 0);
+            if (need_sanitized_icon) {
+                entry->icon_sanitized = entry->icon_raw;
+                SanitizeJPEGImageSize(entry->icon_sanitized);
+                entry->has_sanitized = true;
+            }
+        }
+    }
+
+    // Cache only once NACP is present so pending remote platform title prefetches still refresh.
+    if (metadata.first != nullptr) {
+        std::scoped_lock lk{cache.mutex};
+        cache.entries[application_id] = entry;
+    }
+    return entry;
+}
+
 } // namespace
 
 
@@ -187,10 +258,10 @@ Result IReadOnlyApplicationControlDataInterface::GetApplicationControlData(
     LOG_INFO(Service_NS, "called with control_source={}, application_id={:016X}",
              application_control_source, application_id);
 
-    const auto control = GetApplicationControlMetadata(system, application_id);
+    const auto cached = GetCachedApplicationControl(system, application_id, false);
     const auto size = out_buffer.size();
 
-    const auto icon_size = control.second ? control.second->GetSize() : 0;
+    const auto icon_size = cached ? cached->icon_raw.size() : 0;
     const auto total_size = sizeof(FileSys::RawNACP) + icon_size;
 
     if (size < total_size) {
@@ -198,16 +269,15 @@ Result IReadOnlyApplicationControlDataInterface::GetApplicationControlData(
         R_THROW(ResultUnknown);
     }
 
-    if (control.first != nullptr) {
-        const auto bytes = control.first->GetRawBytes();
-        std::memcpy(out_buffer.data(), bytes.data(), bytes.size());
+    if (cached && !cached->nacp_raw.empty()) {
+        std::memcpy(out_buffer.data(), cached->nacp_raw.data(), cached->nacp_raw.size());
     } else {
         LOG_WARNING(Service_NS, "missing NACP data for application_id={:016X}, defaulting to zero", application_id);
         std::memset(out_buffer.data(), 0, sizeof(FileSys::RawNACP));
     }
 
-    if (control.second != nullptr) {
-        control.second->Read(out_buffer.data() + sizeof(FileSys::RawNACP), icon_size);
+    if (cached && !cached->icon_raw.empty()) {
+        std::memcpy(out_buffer.data() + sizeof(FileSys::RawNACP), cached->icon_raw.data(), icon_size);
     } else {
         LOG_WARNING(Service_NS, "missing icon data for application_id={:016X}", application_id);
     }
@@ -297,7 +367,7 @@ Result IReadOnlyApplicationControlDataInterface::GetApplicationControlData2(
     LOG_INFO(Service_NS, "called with control_source={}, flags=({:02X},{:02X}), application_id={:016X}",
              application_control_source, flag1, flag2, application_id);
 
-    const auto control = GetApplicationControlMetadata(system, application_id);
+    const auto cached = GetCachedApplicationControl(system, application_id, flag1 == 1);
     const auto size = out_buffer.size();
 
     const auto nacp_size = sizeof(FileSys::RawNACP);
@@ -307,8 +377,8 @@ Result IReadOnlyApplicationControlDataInterface::GetApplicationControlData2(
         R_THROW(ResultUnknown);
     }
 
-    if (control.first != nullptr) {
-        const auto bytes = control.first->GetRawBytes();
+    if (cached && !cached->nacp_raw.empty()) {
+        const auto& bytes = cached->nacp_raw;
         const auto copy_len = (std::min)(static_cast<size_t>(bytes.size()), static_cast<size_t>(nacp_size));
         std::memcpy(out_buffer.data(), bytes.data(), copy_len);
         if (copy_len < nacp_size) {
@@ -320,27 +390,18 @@ Result IReadOnlyApplicationControlDataInterface::GetApplicationControlData2(
     }
 
     const auto icon_area_size = size - nacp_size;
-    std::vector<u8> final_icon_data;
-
-    if (control.second != nullptr) {
-        size_t full_size = control.second->GetSize();
-        if (full_size > 0) {
-            final_icon_data.resize(full_size);
-            control.second->Read(final_icon_data.data(), full_size);
-
-            if (flag1 == 1) {
-                SanitizeJPEGImageSize(final_icon_data);
-            }
-        }
+    const std::vector<u8>* icon_ptr = nullptr;
+    if (cached) {
+        icon_ptr = (flag1 == 1 && cached->has_sanitized) ? &cached->icon_sanitized : &cached->icon_raw;
     }
 
-    size_t available_icon_bytes = final_icon_data.size();
+    const size_t available_icon_bytes = icon_ptr ? icon_ptr->size() : 0;
 
     if (icon_area_size > 0) {
         const size_t to_copy = (std::min)(available_icon_bytes, icon_area_size);
 
         if (to_copy > 0) {
-            std::memcpy(out_buffer.data() + nacp_size, final_icon_data.data(), to_copy);
+            std::memcpy(out_buffer.data() + nacp_size, icon_ptr->data(), to_copy);
         }
 
         if (to_copy < icon_area_size) {
@@ -413,10 +474,12 @@ void IReadOnlyApplicationControlDataInterface::ListApplicationIcon(HLERequestCon
         out_length += sizeof(u64);
         ASSERT(out_length <= t_mem->GetSize());
         // [list of u64] - size of icons
+        std::vector<std::shared_ptr<CachedControlData>> cached_controls(app_count);
         for (size_t i = 0; i < app_count; ++i) {
             const u64 app_id = app_ids_buffer[i];
-            if (const auto control = GetApplicationControlMetadata(system, app_id); control.second) {
-                u64 full_size = control.second->GetSize();
+            cached_controls[i] = GetCachedApplicationControl(system, app_id, false);
+            if (cached_controls[i] && !cached_controls[i]->icon_raw.empty()) {
+                const u64 full_size = cached_controls[i]->icon_raw.size();
                 memory.WriteBlock(t_mem_address + out_length, &full_size, sizeof(u64));
             }
             out_length += sizeof(u64);
@@ -424,15 +487,11 @@ void IReadOnlyApplicationControlDataInterface::ListApplicationIcon(HLERequestCon
         }
         // [list of raw icon data]
         for (size_t i = 0; i < app_count; ++i) {
-            const u64 app_id = app_ids_buffer[i];
-            if (const auto control = GetApplicationControlMetadata(system, app_id); control.second) {
-                if (auto const full_size = control.second->GetSize(); full_size > 0) {
-                    std::vector<u8> full_icon_data(full_size);
-                    control.second->Read(full_icon_data.data(), full_size, 0);
-                    memory.WriteBlock(t_mem_address + out_length, full_icon_data.data(), full_size);
-                    out_length += full_size;
-                    ASSERT(out_length <= t_mem->GetSize());
-                }
+            if (cached_controls[i] && !cached_controls[i]->icon_raw.empty()) {
+                const auto& icon = cached_controls[i]->icon_raw;
+                memory.WriteBlock(t_mem_address + out_length, icon.data(), icon.size());
+                out_length += icon.size();
+                ASSERT(out_length <= t_mem->GetSize());
             }
         }
     }
@@ -462,10 +521,10 @@ void IReadOnlyApplicationControlDataInterface::ListApplicationTitle(HLERequestCo
         const auto t_mem_address = t_mem->GetSourceAddress();
         for (size_t i = 0; i < app_count; ++i) {
             const u64 app_id = application_ids[i];
-            const auto control = GetApplicationControlMetadata(system, app_id);
+            const auto cached = GetCachedApplicationControl(system, app_id, false);
             FileSys::LanguageEntry entry{};
-            if (control.first != nullptr) {
-                entry = control.first->GetLanguageEntry();
+            if (cached && !cached->nacp_raw.empty()) {
+                entry = cached->language_entry;
             }
             const size_t offset = i * title_entry_size;
             memory.WriteBlock(t_mem_address + offset, &entry, title_entry_size);
@@ -482,7 +541,7 @@ Result IReadOnlyApplicationControlDataInterface::GetApplicationControlData3(OutB
     LOG_INFO(Service_NS, "called with control_source={}, flags=({:02X},{:02X}), application_id={:016X}",
              application_control_source, flag1, flag2, application_id);
 
-    const auto control = GetApplicationControlMetadata(system, application_id);
+    const auto cached = GetCachedApplicationControl(system, application_id, flag1 == 1);
     const auto size = out_buffer.size();
 
     const auto nacp_size = sizeof(FileSys::RawNACP);
@@ -493,8 +552,8 @@ Result IReadOnlyApplicationControlDataInterface::GetApplicationControlData3(OutB
         R_THROW(ResultUnknown);
     }
 
-    if (control.first != nullptr) {
-        const auto bytes = control.first->GetRawBytes();
+    if (cached && !cached->nacp_raw.empty()) {
+        const auto& bytes = cached->nacp_raw;
         const auto copy_len = (std::min)(static_cast<size_t>(bytes.size()), static_cast<size_t>(nacp_size));
         std::memcpy(out_buffer.data(), bytes.data(), copy_len);
         if (copy_len < nacp_size) {
@@ -507,26 +566,17 @@ Result IReadOnlyApplicationControlDataInterface::GetApplicationControlData3(OutB
     }
 
     const auto icon_area_size = size - nacp_size;
-    std::vector<u8> final_icon_data;
-
-    if (control.second != nullptr) {
-        size_t full_size = control.second->GetSize();
-        if (full_size > 0) {
-            final_icon_data.resize(full_size);
-            control.second->Read(final_icon_data.data(), full_size);
-
-            if (flag1 == 1) {
-                SanitizeJPEGImageSize(final_icon_data);
-            }
-        }
+    const std::vector<u8>* icon_ptr = nullptr;
+    if (cached) {
+        icon_ptr = (flag1 == 1 && cached->has_sanitized) ? &cached->icon_sanitized : &cached->icon_raw;
     }
 
-    size_t available_icon_bytes = final_icon_data.size();
+    const size_t available_icon_bytes = icon_ptr ? icon_ptr->size() : 0;
 
     if (icon_area_size > 0) {
         const size_t to_copy = (std::min)(available_icon_bytes, icon_area_size);
         if (to_copy > 0) {
-            std::memcpy(out_buffer.data() + nacp_size, final_icon_data.data(), to_copy);
+            std::memcpy(out_buffer.data() + nacp_size, icon_ptr->data(), to_copy);
         }
         if (to_copy < icon_area_size) {
             std::memset(out_buffer.data() + nacp_size + to_copy, 0, icon_area_size - to_copy);

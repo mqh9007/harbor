@@ -6,8 +6,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 #include <mutex>
+#include <shared_mutex>
 #include <span>
 #include <thread>
 #include <type_traits>
@@ -453,6 +455,84 @@ struct Memory::Impl {
             return;
         }
 
+        if (has_gpu_only_ranges.load(std::memory_order_relaxed) && IsGpuOnlyRange(vaddr, size)) {
+            gpu_only_mprotect_skipped.fetch_add(1, std::memory_order_relaxed);
+            return;
+        }
+
+        RasterizerMarkRegionCachedUnchecked(vaddr, size, cached);
+    }
+
+    void RegisterGpuOnlyRange(u64 vaddr, u64 size) {
+        if (vaddr == 0 || size == 0) {
+            return;
+        }
+        // Clear any stale rasterizer-cached protection from prior reuse of this VA range
+        // before marking it GPU-only so host pages stay Read|Write until finalized.
+        if (current_page_table && AddressSpaceContains(*current_page_table, vaddr, size)) {
+            RasterizerMarkRegionCachedUnchecked(vaddr, size, false);
+        }
+        std::unique_lock lk{gpu_only_mutex};
+        const GpuOnlyRange range{vaddr, vaddr + size};
+        const auto pos = std::lower_bound(
+            gpu_only_ranges.begin(), gpu_only_ranges.end(), range.start,
+            [](const GpuOnlyRange& r, u64 key) { return r.start < key; });
+        gpu_only_ranges.insert(pos, range);
+        has_gpu_only_ranges.store(true, std::memory_order_release);
+    }
+
+    void UnregisterGpuOnlyRange(u64 vaddr, u64 size) {
+        if (vaddr == 0 || size == 0) {
+            return;
+        }
+        const u64 end = vaddr + size;
+        std::unique_lock lk{gpu_only_mutex};
+        auto it = std::lower_bound(gpu_only_ranges.begin(), gpu_only_ranges.end(), vaddr,
+                                   [](const GpuOnlyRange& r, u64 key) { return r.start < key; });
+        for (; it != gpu_only_ranges.end() && it->start == vaddr; ++it) {
+            if (it->end == end) {
+                gpu_only_ranges.erase(it);
+                break;
+            }
+        }
+        has_gpu_only_ranges.store(!gpu_only_ranges.empty(), std::memory_order_release);
+    }
+
+    void ClearGpuOnlyRanges() {
+        std::unique_lock lk{gpu_only_mutex};
+        gpu_only_ranges.clear();
+        has_gpu_only_ranges.store(false, std::memory_order_release);
+    }
+
+    u64 GetGpuOnlyMprotectSkipped() const {
+        return gpu_only_mprotect_skipped.load(std::memory_order_relaxed);
+    }
+
+    bool IsGpuOnlyRange(u64 vaddr, u64 size) const {
+        const u64 end = vaddr + size;
+        std::shared_lock lk{gpu_only_mutex};
+        // Find first range with r.start > vaddr; candidate containing [vaddr, end) is before it.
+        auto it = std::upper_bound(gpu_only_ranges.begin(), gpu_only_ranges.end(), vaddr,
+                                   [](u64 key, const GpuOnlyRange& r) { return key < r.start; });
+        while (it != gpu_only_ranges.begin()) {
+            --it;
+            if (vaddr >= it->start && end <= it->end) {
+                return true;
+            }
+            // Ranges are sorted by start and generally non-overlapping; if this range ended
+            // before vaddr, only an enclosing range with a much smaller start could still match.
+            if (it->end <= vaddr) {
+                break;
+            }
+        }
+        return false;
+    }
+
+    void RasterizerMarkRegionCachedUnchecked(u64 vaddr, u64 size, bool cached) {
+        if (vaddr == 0 || !AddressSpaceContains(*current_page_table, vaddr, size)) {
+            return;
+        }
+
         if (current_page_table->fastmem_arena) {
             Common::MemoryPermission perm{};
             if (!Settings::values.use_reactive_flushing.GetValue() || !cached) {
@@ -679,6 +759,10 @@ struct Memory::Impl {
     }
 
     void HandleRasterizerDownload(VAddr v_address, size_t size) {
+        if (has_gpu_only_ranges.load(std::memory_order_relaxed) &&
+            IsGpuOnlyRange(v_address, size)) {
+            return;
+        }
         const auto* p = GetPointerImpl(
             v_address, []() {}, []() {});
         if (!gpu_device_memory) [[unlikely]] {
@@ -777,6 +861,15 @@ struct Memory::Impl {
 #else
     Common::HostMemory* host_buffer{};
 #endif
+    struct GpuOnlyRange {
+        u64 start;
+        u64 end;
+    };
+    mutable std::shared_mutex gpu_only_mutex;
+    std::vector<GpuOnlyRange> gpu_only_ranges;
+    std::atomic<bool> has_gpu_only_ranges{false};
+    std::atomic<u64> gpu_only_mprotect_skipped{0};
+
     std::atomic<u16> block_count = 0;
 };
 
@@ -957,6 +1050,22 @@ Result Memory::FlushDataCache(Common::ProcessAddress dest_addr, const std::size_
 
 void Memory::RasterizerMarkRegionCached(Common::ProcessAddress vaddr, u64 size, bool cached) {
     impl->RasterizerMarkRegionCached(GetInteger(vaddr), size, cached);
+}
+
+void Memory::RegisterGpuOnlyRange(u64 vaddr, u64 size) {
+    impl->RegisterGpuOnlyRange(vaddr, size);
+}
+
+void Memory::UnregisterGpuOnlyRange(u64 vaddr, u64 size) {
+    impl->UnregisterGpuOnlyRange(vaddr, size);
+}
+
+void Memory::ClearGpuOnlyRanges() {
+    impl->ClearGpuOnlyRanges();
+}
+
+u64 Memory::GetGpuOnlyMprotectSkipped() const {
+    return impl->GetGpuOnlyMprotectSkipped();
 }
 
 void Memory::MarkRegionDebug(Common::ProcessAddress vaddr, u64 size, bool debug) {

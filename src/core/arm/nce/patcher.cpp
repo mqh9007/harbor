@@ -65,7 +65,9 @@ Patcher::Patcher(std::span<const u8> text) : c(m_patch_instructions), c_pre(m_pa
 
 Patcher::~Patcher() = default;
 
-bool Patcher::PatchText(std::span<const u8> program_image, size_t zero_size, const Kernel::CodeSet::Segment& code) {
+bool Patcher::PatchText(std::span<const u8> program_image, size_t zero_size,
+                        const Kernel::CodeSet::Segment& code,
+                        const Kernel::CodeSet::Segment* extra_code) {
     // If we have patched modules but cannot reach the new module, then it needs its own patcher.
     const size_t image_size = program_image.size() + zero_size;
 
@@ -230,6 +232,24 @@ bool Patcher::PatchText(std::span<const u8> program_image, size_t zero_size, con
         }
     }
 
+    // Patch hypercall SVCs inside an extra RX segment (e.g. NVN HLE trampoline page).
+    if (extra_code && extra_code->size != 0 && !use_split &&
+        extra_code->offset + extra_code->size <= program_image.size()) {
+        const auto extra = std::span{program_image}.subspan(extra_code->offset, extra_code->size);
+        const auto extra_words = std::span<const u32>{
+            reinterpret_cast<const u32*>(extra.data()), extra.size() / sizeof(u32)};
+        const uintptr_t extra_base =
+            GetInteger(extra_code->addr) - GetInteger(code.addr);
+        for (u32 i = 0; i < static_cast<u32>(extra_words.size()); ++i) {
+            if (auto svc = SVC{extra_words[i]}; svc.Verify()) {
+                const uintptr_t this_offset = extra_base + i * sizeof(u32);
+                const uintptr_t next_offset = this_offset + sizeof(u32);
+                this->BranchToPatch(this_offset);
+                WriteSvcTrampoline(next_offset, svc.GetValue(), c, m_save_context, m_load_context);
+            }
+        }
+    }
+
     if (unreachable_sites > 0) {
         LOG_WARNING(Core_ARM, "NCE: {} site(s) left unpatched, out of branch range", unreachable_sites);
     }
@@ -269,7 +289,10 @@ std::span<const u32> Patcher::RelocateRuntimeTls(
     return m_patch_instructions;
 }
 
-bool Patcher::RelocateAndCopy(Common::ProcessAddress load_base, const Kernel::CodeSet::Segment& code, std::vector<u8>& program_image, size_t zero_size, EntryTrampolines* out_trampolines) {
+bool Patcher::RelocateAndCopy(Common::ProcessAddress load_base, const Kernel::CodeSet::Segment& code,
+                              std::vector<u8>& program_image, size_t zero_size,
+                              EntryTrampolines* out_trampolines,
+                              const Kernel::CodeSet::Segment* extra_code) {
     const size_t patch_size = GetSectionSize();
     const size_t pre_patch_size = GetPreSectionSize();
 
@@ -393,7 +416,21 @@ bool Patcher::RelocateAndCopy(Common::ProcessAddress load_base, const Kernel::Co
         }
     } else {
         for (const Relocation& rel : patch.m_branch_to_patch_relocations) {
-            ApplyBranchToPatchRelocation(text_words.data() + rel.module_offset / sizeof(u32), rel);
+            if (rel.module_offset < code.size) {
+                ApplyBranchToPatchRelocation(text_words.data() + rel.module_offset / sizeof(u32), rel);
+            } else if (extra_code && extra_code->size != 0 &&
+                       extra_code->offset + extra_code->size <= program_image.size()) {
+                const uintptr_t extra_base =
+                    GetInteger(extra_code->addr) - GetInteger(code.addr);
+                if (rel.module_offset >= extra_base &&
+                    rel.module_offset < extra_base + extra_code->size) {
+                    auto extra =
+                        std::span{program_image}.subspan(extra_code->offset, extra_code->size);
+                    auto* extra_words = reinterpret_cast<u32*>(extra.data());
+                    ApplyBranchToPatchRelocation(
+                        extra_words + (rel.module_offset - extra_base) / sizeof(u32), rel);
+                }
+            }
         }
         for (const Relocation& rel : patch.m_branch_to_module_relocations) {
             ApplyBranchToModuleRelocation(m_patch_instructions.data() + rel.patch_offset / sizeof(u32),

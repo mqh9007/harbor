@@ -61,6 +61,7 @@
 #include "core/loader/loader.h"
 #include "core/memory.h"
 #include "core/memory/cheat_engine.h"
+#include "core/nvn_hle.h"
 #include "core/online_speed_lock.h"
 #include "core/perf_stats.h"
 #include "core/reporter.h"
@@ -116,7 +117,8 @@ FileSys::VirtualFile GetGameFileFromPath(const FileSys::VirtualFilesystem& vfs,
 struct System::Impl {
     explicit Impl(System& system)
         : kernel{system}, fs_controller{system}, hid_core{kernel}, cpu_manager{system},
-          reporter{system}, applet_manager{system}, frontend_applets{system}, profile_manager{} {}
+          reporter{system}, applet_manager{system}, frontend_applets{system}, profile_manager{},
+          nvn_hle{system} {}
 
     u64 program_id;
 
@@ -448,6 +450,7 @@ struct System::Impl {
         core_timing.SyncPause(false);
         Network::CancelPendingSocketOperations();
         kernel.SuspendEmulation(true);
+        nvn_hle.Reset();
         kernel.CloseServices();
         kernel.ShutdownCores();
         services.reset();
@@ -521,6 +524,7 @@ struct System::Impl {
     Service::Account::ProfileManager profile_manager;
     /// Network instance
     Network::NetworkInstance network_instance;
+    Core::NvnHle nvn_hle;
     Core::SpeedLimiter speed_limiter;
     ExecuteProgramCallback execute_program_callback;
     ExitCallback exit_callback;
@@ -724,6 +728,14 @@ Memory::Memory& System::ApplicationMemory() {
 
 const Core::Memory::Memory& System::ApplicationMemory() const {
     return impl->kernel.ApplicationProcess()->GetMemory();
+}
+
+NvnHle& System::GetNvnHle() {
+    return impl->nvn_hle;
+}
+
+const NvnHle& System::GetNvnHle() const {
+    return impl->nvn_hle;
 }
 
 Tegra::GPU& System::GPU() {
@@ -1078,7 +1090,12 @@ void System::RegisterApplicationChangedCallback(ApplicationChangedCallback&& cal
 }
 
 void System::NotifyApplicationChanged(u64 program_id) {
-    //LOG_DEBUG(Core, "Running application changed to {:016X}", program_id);
+    // Re-apply title-specific GPU/resolution overrides when launching a game from HOME (qlaunch)
+    // so per-title fixes (such as Splatoon 2/3 1x resolution lock and GPU overrides) take effect.
+    Settings::UpdateRescalingInfo(program_id);
+    if (impl->gpu_core) {
+        GameSettings::LoadOverrides(program_id, impl->gpu_core->Renderer());
+    }
 
     if (impl->application_changed_callback) {
         impl->application_changed_callback(program_id);

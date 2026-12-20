@@ -22,6 +22,9 @@ namespace FileSys {
 
 struct FileReference : public Common::IntrusiveListBaseNode<FileReference> {
     std::shared_ptr<Common::FS::IOFile> file{};
+#ifdef _WIN32
+    mutable std::mutex io_mutex{};
+#endif
 };
 
 class RealVfsFile;

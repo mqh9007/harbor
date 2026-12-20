@@ -433,11 +433,15 @@ void GameListWorker::ScanFileSystem(ScanTarget target, const std::string& dir_pa
                 const auto addEntry = [this, physical_name,
                                        parent_dir](std::unique_ptr<Loader::AppLoader>& app_loader,
                                                    const u64 id) {
-                    std::vector<u8> icon;
-                    [[maybe_unused]] const auto res1 = app_loader->ReadIcon(icon);
+                    const auto [icon, name] = GetGameListCachedObject(
+                        fmt::format("{:016X}", id), {}, [&app_loader] {
+                            std::vector<u8> loaded_icon;
+                            [[maybe_unused]] const auto res1 = app_loader->ReadIcon(loaded_icon);
 
-                    std::string name = " ";
-                    [[maybe_unused]] const auto res3 = app_loader->ReadTitle(name);
+                            std::string loaded_name = " ";
+                            [[maybe_unused]] const auto res3 = app_loader->ReadTitle(loaded_name);
+                            return std::make_pair(std::move(loaded_icon), std::move(loaded_name));
+                        });
 
                     const FileSys::PatchManager patch{id, system.GetFileSystemController(),
                                                       system.GetContentProvider()};

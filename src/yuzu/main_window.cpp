@@ -49,6 +49,7 @@
 #include "harbor_menu.h"
 #endif
 #include "harbor_system_keys.h"
+#include "input_common/drivers/mouse.h"
 #include "loading_screen.h"
 #include "qt_common/util/vk.h"
 #include "ryujinx_dialog.h"
@@ -501,7 +502,23 @@ MainWindow::MainWindow(bool has_broken_vulkan)
                 this, [this] { HarborConsoleStep(HarborConsoleConnected); }, Qt::QueuedConnection);
         });
     }
-    game_list->PopulateAsync(UISettings::values.game_dirs, harbor_console);
+    bool direct_game_launch = false;
+    if (!harbor_console) {
+        const QStringList launch_args = QApplication::arguments();
+        for (int i = 1; i < launch_args.size(); ++i) {
+            const QString& a = launch_args[i];
+            if (a == QStringLiteral("-g") || a == QStringLiteral("--game") ||
+                a == QStringLiteral("--qlaunch") || a == QStringLiteral("--hlaunch")) {
+                direct_game_launch = true;
+                break;
+            }
+            if (!a.startsWith(QLatin1Char('-')) && Common::FS::IsFile(a.toStdString())) {
+                direct_game_launch = true;
+                break;
+            }
+        }
+    }
+    game_list->PopulateAsync(UISettings::values.game_dirs, harbor_console || direct_game_launch);
 
     // Set up game list mode checkboxes.
     SetGameListMode(UISettings::values.game_list_mode.GetValue());
@@ -1762,10 +1779,24 @@ void MainWindow::InitializeHotkeys() {
         }
     });
     connect_shortcut(QStringLiteral("Toggle Mouse Panning"), [&] {
-        Settings::values.mouse_panning = !Settings::values.mouse_panning;
+        const bool next = !Settings::values.mouse_panning.GetValue();
+        if (next && !emulation_running) {
+            return;
+        }
+        Settings::values.mouse_panning = next;
         if (Settings::values.mouse_panning) {
             render_window->installEventFilter(render_window);
             render_window->setAttribute(Qt::WA_Hover, true);
+        } else {
+            input_subsystem->GetMouse()->ResetPanning();
+        }
+        render_window->UpdateMousePanningLock();
+        LOG_INFO(Frontend, "Mouse-to-right-stick panning: {}",
+                 Settings::values.mouse_panning.GetValue() ? "ON" : "OFF");
+        if (message_label) {
+            message_label->setText(Settings::values.mouse_panning.GetValue()
+                                       ? tr("Mouse → Right Stick: ON (Esc or Ctrl+F9 to release)")
+                                       : tr("Mouse → Right Stick: OFF"));
         }
     });
 }

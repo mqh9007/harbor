@@ -33,6 +33,12 @@ struct CipherContext {
     EVP_CIPHER_CTX* encryption_context = nullptr;
     EVP_CIPHER_CTX* decryption_context = nullptr;
     EVP_CIPHER* cipher = nullptr;
+    std::array<u8, AesBlockBytes> iv{};
+    int block_size = 1;
+    Mode mode = Mode::CTR;
+    bool has_iv = false;
+    bool enc_iv_dirty = false;
+    bool dec_iv_dirty = false;
 };
 
 static inline const std::string GetCipherName(Mode mode, u32 key_size) {
@@ -99,6 +105,9 @@ Crypto::AESCipher<Key>::AESCipher(Key key, Mode mode) : ctx(std::make_unique<Cip
 
     EVP_CIPHER_CTX_set_padding(ctx->encryption_context, 0);
     EVP_CIPHER_CTX_set_padding(ctx->decryption_context, 0);
+    ctx->mode = mode;
+    ctx->block_size = EVP_CIPHER_CTX_get_block_size(ctx->decryption_context);
+    ASSERT(ctx->block_size > 0 && ctx->block_size <= int(AesBlockBytes));
 }
 
 template <typename Key>
@@ -110,16 +119,22 @@ AESCipher<Key>::~AESCipher() {
 
 template <typename Key>
 void AESCipher<Key>::Transcode(const u8* src, std::size_t size, u8* dest, Op op) const {
-    auto* const context = op == Op::Encrypt ? ctx->encryption_context : ctx->decryption_context;
-
     if (size == 0)
         return;
 
-    // reset
-    ASSERT(EVP_CipherInit_ex(context, nullptr, nullptr, nullptr, nullptr, -1));
+    const bool is_enc = op == Op::Encrypt;
+    auto* const context = is_enc ? ctx->encryption_context : ctx->decryption_context;
+    bool& iv_dirty = is_enc ? ctx->enc_iv_dirty : ctx->dec_iv_dirty;
 
-    const int block_size = EVP_CIPHER_CTX_get_block_size(context);
-    ASSERT(block_size > 0 && block_size <= int(AesBlockBytes));
+    if (iv_dirty) {
+        ASSERT(EVP_CipherInit_ex(context, nullptr, nullptr, nullptr, ctx->iv.data(), -1) == 1);
+        iv_dirty = false;
+    } else if (ctx->mode != Mode::ECB) {
+        // Reset state for callers repeating Transcode() without a fresh SetIV().
+        ASSERT(EVP_CipherInit_ex(context, nullptr, nullptr, nullptr, nullptr, -1) == 1);
+    }
+
+    const int block_size = ctx->block_size;
 
     const std::size_t whole_block_bytes = size - (size % block_size);
     int written = 0;
@@ -164,9 +179,11 @@ void AESCipher<Key>::XTSTranscode(const u8* src, std::size_t size, u8* dest, std
 
 template <typename Key>
 void AESCipher<Key>::SetIV(std::span<const u8> data) {
-    const int ret_enc = EVP_CipherInit_ex(ctx->encryption_context, nullptr, nullptr, nullptr, data.data(), -1);
-    const int ret_dec = EVP_CipherInit_ex(ctx->decryption_context, nullptr, nullptr, nullptr, data.data(), -1);
-    ASSERT(ret_enc == 1 && ret_dec == 1 && "Failed to set IV on OpenSSL contexts");
+    ASSERT(data.size() <= ctx->iv.size());
+    std::memcpy(ctx->iv.data(), data.data(), data.size());
+    ctx->has_iv = true;
+    ctx->enc_iv_dirty = true;
+    ctx->dec_iv_dirty = true;
 }
 
 template class AESCipher<Key128>;

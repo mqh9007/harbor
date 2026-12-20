@@ -119,6 +119,9 @@ struct CodeSet final {
     Segment post_patch_segment;
 #endif
 
+    Segment nvn_hle_code_segment;
+    Segment nvn_hle_data_segment;
+
     /// The entry point address for this code set.
     KProcessAddress entrypoint = 0;
 };

@@ -4,7 +4,10 @@
 // SPDX-FileCopyrightText: Copyright 2021 yuzu Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <algorithm>
 #include <chrono>
+#include <cmath>
+#include <numbers>
 #include <fmt/ranges.h>
 #include <math.h>
 
@@ -19,6 +22,8 @@ constexpr float default_stick_sensitivity = 0.0006f;
 constexpr float default_deadzone_counterweight = 0.01f;
 constexpr float default_motion_panning_sensitivity = 2.5f;
 constexpr float default_motion_sensitivity = 0.416f;
+constexpr float default_gyro_rad_per_px = 0.00005f;
+constexpr float max_virtual_pitch_rad = 1.35f; // ~77 deg up/down
 constexpr float maximum_rotation_speed = 2.0f;
 constexpr float maximum_stick_range = 1.5f;
 constexpr int mouse_axis_x = 0;
@@ -71,6 +76,8 @@ Mouse::Mouse(std::string input_engine_) : InputEngine(std::move(input_engine_)) 
     wheel_position = {};
     last_mouse_change = {};
     last_motion_change = {};
+    pending_motion_delta = {};
+    virtual_pitch = 0.0f;
 }
 
 void Mouse::UpdateStickInput(Common::SteadyClock::time_point timestamp) {
@@ -98,8 +105,48 @@ void Mouse::UpdateStickInput(Common::SteadyClock::time_point timestamp) {
 }
 
 void Mouse::UpdateMotionInput(Common::SteadyClock::time_point timestamp) {
-    const float sensitivity =
-        IsMousePanningEnabled() ? default_motion_panning_sensitivity : default_motion_sensitivity;
+    const auto raw_delta_us =
+        std::chrono::duration_cast<std::chrono::microseconds>(timestamp - last_notify_timestamp)
+            .count();
+
+    if (IsMousePanningEnabled()) {
+        const u64 delta_us = static_cast<u64>(std::clamp<s64>(raw_delta_us, 1000, 50000));
+        const float dt_sec = static_cast<float>(delta_us) * 1e-6f;
+        const float x_sens = Settings::values.mouse_panning_x_sensitivity.GetValue();
+        const float y_sens = Settings::values.mouse_panning_y_sensitivity.GetValue();
+
+        const float dx = pending_motion_delta[0];
+        const float dy = pending_motion_delta[1];
+        pending_motion_delta = {};
+
+        // Mouse UP (dy < 0) -> positive pitch (+gyro_x); mouse RIGHT (dx > 0) -> negative yaw (-gyro_z)
+        const float d_pitch = -dy * y_sens * default_gyro_rad_per_px;
+        const float d_yaw = -dx * x_sens * default_gyro_rad_per_px;
+
+        const float new_pitch =
+            std::clamp(virtual_pitch + d_pitch, -max_virtual_pitch_rad, max_virtual_pitch_rad);
+        const float applied_d_pitch = new_pitch - virtual_pitch;
+        virtual_pitch = new_pitch;
+
+        constexpr float two_pi = 2.0f * std::numbers::pi_v<float>;
+        const float gyro_x = std::clamp(applied_d_pitch / (two_pi * dt_sec),
+                                        -maximum_rotation_speed, maximum_rotation_speed);
+        const float gyro_z = std::clamp(d_yaw / (two_pi * dt_sec),
+                                        -maximum_rotation_speed, maximum_rotation_speed);
+
+        SetMotion(motion_identifier, 0, BasicMotion{
+            .gyro_x = gyro_x,
+            .gyro_y = 0.0f,
+            .gyro_z = gyro_z,
+            .accel_x = 0.0f,
+            .accel_y = -std::sin(virtual_pitch),
+            .accel_z = -std::cos(virtual_pitch),
+            .delta_timestamp = delta_us,
+        });
+        return;
+    }
+
+    const float sensitivity = default_motion_sensitivity;
 
     const float rotation_velocity = std::sqrt(last_motion_change[0] * last_motion_change[0] +
                                               last_motion_change[1] * last_motion_change[1]);
@@ -111,10 +158,6 @@ void Mouse::UpdateMotionInput(Common::SteadyClock::time_point timestamp) {
         last_motion_change[1] = last_motion_change[1] * multiplier;
     }
 
-    if (IsMousePanningEnabled()) {
-        last_motion_change[0] = 0;
-        last_motion_change[1] = 0;
-    }
     last_motion_change[2] = 0;
 
     SetMotion(motion_identifier, 0, BasicMotion{
@@ -124,26 +167,54 @@ void Mouse::UpdateMotionInput(Common::SteadyClock::time_point timestamp) {
         .accel_x = 0,
         .accel_y = 0,
         .accel_z = 0,
-        .delta_timestamp = u64(std::chrono::duration_cast<std::chrono::microseconds>(timestamp - last_notify_timestamp).count()),
+        .delta_timestamp = u64(raw_delta_us),
+    });
+}
+
+void Mouse::MoveRelative(float dx, float dy) {
+    if (!IsMousePanningEnabled()) {
+        return;
+    }
+    auto const x_sensitivity =
+        Settings::values.mouse_panning_x_sensitivity.GetValue() * default_panning_sensitivity;
+    auto const y_sensitivity =
+        Settings::values.mouse_panning_y_sensitivity.GetValue() * default_panning_sensitivity;
+    auto const deadzone_cw = Settings::values.mouse_panning_deadzone_counterweight.GetValue() *
+                             default_deadzone_counterweight;
+    pending_motion_delta[0] += dx;
+    pending_motion_delta[1] += dy;
+    last_motion_change += {-dy * x_sensitivity, -dx * y_sensitivity, 0};
+    last_mouse_change[0] += dx * x_sensitivity;
+    last_mouse_change[1] += dy * y_sensitivity;
+    // Bind the mouse change to [0 <= deadzone_cw <= 1.0]
+    const float length = last_mouse_change.Length();
+    if (length < deadzone_cw && length != 0.0f) {
+        last_mouse_change /= length;
+        last_mouse_change *= deadzone_cw;
+    }
+}
+
+void Mouse::ResetPanning() {
+    last_mouse_change = {};
+    last_motion_change = {};
+    pending_motion_delta = {};
+    virtual_pitch = 0.0f;
+    SetAxis(identifier, mouse_axis_x, 0.0f);
+    SetAxis(identifier, mouse_axis_y, 0.0f);
+    SetMotion(motion_identifier, 0, BasicMotion{
+        .gyro_x = 0.0f,
+        .gyro_y = 0.0f,
+        .gyro_z = 0.0f,
+        .accel_x = 0.0f,
+        .accel_y = 0.0f,
+        .accel_z = -1.0f,
+        .delta_timestamp = 15000,
     });
 }
 
 void Mouse::Move(int x, int y, int center_x, int center_y) {
     if (IsMousePanningEnabled()) {
-        auto const mouse_change_int = Common::Vec<int, 2>(x, y) - Common::Vec<int, 2>(center_x, center_y);
-        auto const mouse_change = Common::Vec<float, 2>(float(mouse_change_int[0]), float(mouse_change_int[1]));
-        auto const x_sensitivity = Settings::values.mouse_panning_x_sensitivity.GetValue() * default_panning_sensitivity;
-        auto const y_sensitivity = Settings::values.mouse_panning_y_sensitivity.GetValue() * default_panning_sensitivity;
-        auto const deadzone_cw = Settings::values.mouse_panning_deadzone_counterweight.GetValue() * default_deadzone_counterweight;
-        last_motion_change += {-mouse_change[1] * x_sensitivity, -mouse_change[0] * y_sensitivity, 0};
-        last_mouse_change[0] += mouse_change[0] * x_sensitivity;
-        last_mouse_change[1] += mouse_change[1] * y_sensitivity;
-        // Bind the mouse change to [0 <= deadzone_cw <= 1.0]
-        const float length = last_mouse_change.Length();
-        if (length < deadzone_cw && length != 0.0f) {
-            last_mouse_change /= length;
-            last_mouse_change *= deadzone_cw;
-        }
+        MoveRelative(static_cast<float>(x - center_x), static_cast<float>(y - center_y));
     } else {
         if (button_pressed) {
             const auto mouse_move = Common::Vec<int, 2>(x, y) - mouse_origin;

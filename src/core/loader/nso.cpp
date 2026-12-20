@@ -26,6 +26,7 @@
 #include "core/loader/nso.h"
 #include "core/loader/pico_park.h"
 #include "core/memory.h"
+#include "core/nvn_hle.h"
 
 #ifdef HAS_NCE
 #include "core/arm/nce/patcher.h"
@@ -199,15 +200,24 @@ std::optional<VAddr> AppLoader_NSO::LoadModule(Kernel::KProcess& process, Core::
         }
     }
 
+    // Experimental NVN HLE interception: patch exported nvnBootstrapLoader on 64-bit modules
+    // before CPU backends inspect the image. Both layout pass (!load_into_process) and load pass
+    // must reserve the exact same extra pages, so do not gate on process.Is64Bit() (which is only
+    // initialized between pass 1 and pass 2); TryPatchNso validates 64-bit ELF DT_SYMENT itself.
+    system.GetNvnHle().TryPatchNso(&process, codeset, image_size, module_start, load_base,
+                                   load_into_process, name);
+
 #ifdef HAS_NCE
     // If we are computing the process code layout and using nce backend, patch.
     const auto& code = codeset.CodeSegment();
+    const Kernel::CodeSet::Segment* nvn_extra_code =
+        codeset.nvn_hle_code_segment.size != 0 ? &codeset.nvn_hle_code_segment : nullptr;
     auto* patch = patches ? &patches->operator[](patch_index) : nullptr;
     if (patch && !load_into_process) {
         //Set module ID using build_id from the NSO header
         patch->SetModuleID(nso_header.build_id);
         // Patch SVCs and MRS calls in the guest code
-        while (!patch->PatchText(codeset.memory, codeset.zero_size, code)) {
+        while (!patch->PatchText(codeset.memory, codeset.zero_size, code, nvn_extra_code)) {
             patch = &patches->emplace_back();
             patch->SetModuleID(nso_header.build_id);  // In case the patcher is changed for big modules, the new patcher should also have the build_id
         }
@@ -216,7 +226,7 @@ std::optional<VAddr> AppLoader_NSO::LoadModule(Kernel::KProcess& process, Core::
         // Save size before RelocateAndCopy (which may resize)
         const size_t size_before_relocate = codeset.ImageSize();
         if (patch->RelocateAndCopy(load_base, code, codeset.memory, codeset.zero_size,
-                                   &process.GetPostHandlers())) {
+                                   &process.GetPostHandlers(), nvn_extra_code)) {
             // Update patch section.
             auto& patch_segment = codeset.PatchSegment();
             auto& post_patch_segment = codeset.PostPatchSegment();

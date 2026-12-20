@@ -633,6 +633,11 @@ private:
     StickDevices virtual_stick_devices;
     ControllerMotionDevices virtual_motion_devices;
 
+    // Automatic mouse-panning right-stick & gyro bridges (Player1 / Handheld)
+    std::unique_ptr<Common::Input::InputDevice> mouse_rstick_device;
+    std::unique_ptr<Common::Input::InputDevice> mouse_motion_device;
+    bool mouse_motion_active{false};
+
     mutable std::mutex callback_mutex;
     mutable std::mutex motion_device_mutex;
     mutable std::mutex output_device_mutex;

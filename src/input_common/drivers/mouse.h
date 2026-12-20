@@ -45,6 +45,18 @@ public:
     void Move(int x, int y, int center_x, int center_y);
 
     /**
+     * Signals relative mouse movement (e.g., from Wayland relative pointer or raw delta).
+     * @param dx horizontal delta in pixels
+     * @param dy vertical delta in pixels
+     */
+    void MoveRelative(float dx, float dy);
+
+    /**
+     * Immediately zeros accumulated mouse panning stick/motion deflection.
+     */
+    void ResetPanning();
+
+    /**
      * Signals that real mouse has moved.
      * @param x the absolute position on the touchscreen of the cursor
      * @param y the absolute position on the touchscreen of the cursor
@@ -113,6 +125,8 @@ private:
     Common::Vec<int, 2> last_mouse_position;
     Common::Vec<float, 2> last_mouse_change;
     Common::Vec<float, 3> last_motion_change;
+    Common::Vec<float, 2> pending_motion_delta;
+    float virtual_pitch = 0.0f;
     Common::Vec<int, 2> wheel_position;
     Common::SteadyClock::time_point last_notify_timestamp{};
     bool button_pressed = false;

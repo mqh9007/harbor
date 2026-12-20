@@ -17,6 +17,8 @@ add_library(core STATIC
     constants.h
     core.cpp
     core.h
+    nvn_hle.cpp
+    nvn_hle.h
     game_settings.cpp
     game_settings.h
     core_timing.cpp

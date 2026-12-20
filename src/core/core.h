@@ -120,6 +120,7 @@ class Debugger;
 class DeviceMemory;
 class ExclusiveMonitor;
 class GPUDirtyMemoryManager;
+class NvnHle;
 class PerfStats;
 class Reporter;
 class SpeedLimiter;
@@ -458,6 +459,10 @@ public:
 
     /// Applies any changes to settings to this core instance.
     void ApplySettings();
+
+    /// Experimental NVN HLE interception and telemetry state.
+    NvnHle& GetNvnHle();
+    const NvnHle& GetNvnHle() const;
 
     struct Impl;
     std::unique_ptr<Impl> impl;

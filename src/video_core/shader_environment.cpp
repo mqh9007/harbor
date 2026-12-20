@@ -517,6 +517,7 @@ void FileEnvironment::Deserialize(std::ifstream& file) {
         .read(reinterpret_cast<char*>(&stage), sizeof(stage));
     code.resize(Common::DivCeil(code_size, sizeof(u64)));
     file.read(reinterpret_cast<char*>(code.data()), code_size);
+    texture_types.reserve(num_texture_types);
     for (size_t i = 0; i < num_texture_types; ++i) {
         u32 key;
         Shader::TextureType type;
@@ -524,6 +525,7 @@ void FileEnvironment::Deserialize(std::ifstream& file) {
             .read(reinterpret_cast<char*>(&type), sizeof(type));
         texture_types.emplace(key, type);
     }
+    texture_pixel_formats.reserve(num_texture_pixel_formats);
     for (size_t i = 0; i < num_texture_pixel_formats; ++i) {
         u32 key;
         Shader::TexturePixelFormat format;
@@ -531,6 +533,7 @@ void FileEnvironment::Deserialize(std::ifstream& file) {
             .read(reinterpret_cast<char*>(&format), sizeof(format));
         texture_pixel_formats.emplace(key, format);
     }
+    cbuf_values.reserve(num_cbuf_values);
     for (size_t i = 0; i < num_cbuf_values; ++i) {
         u64 key;
         u32 value;
@@ -538,6 +541,7 @@ void FileEnvironment::Deserialize(std::ifstream& file) {
             .read(reinterpret_cast<char*>(&value), sizeof(value));
         cbuf_values.emplace(key, value);
     }
+    cbuf_replacements.reserve(num_cbuf_replacement_values);
     for (size_t i = 0; i < num_cbuf_replacement_values; ++i) {
         u64 key;
         Shader::ReplaceConstant value;
@@ -545,6 +549,7 @@ void FileEnvironment::Deserialize(std::ifstream& file) {
             .read(reinterpret_cast<char*>(&value), sizeof(value));
         cbuf_replacements.emplace(key, value);
     }
+    storage_values.reserve(num_storage_values);
     for (size_t i = 0; i < num_storage_values; ++i) {
         u64 key;
         u32 value;
@@ -680,13 +685,14 @@ void LoadPipelines(
     std::stop_token stop_loading, const std::filesystem::path& filename, u32 expected_cache_version,
     Common::UniqueFunction<void, std::ifstream&, FileEnvironment> load_compute,
     Common::UniqueFunction<void, std::ifstream&, std::vector<FileEnvironment>> load_graphics) try {
-    std::ifstream file(filename, std::ios::binary | std::ios::ate);
+    std::vector<char> stream_buffer(512 * 1024);
+    std::ifstream file;
+    file.rdbuf()->pubsetbuf(stream_buffer.data(), static_cast<std::streamsize>(stream_buffer.size()));
+    file.open(filename, std::ios::binary);
     if (!file.is_open()) {
         return;
     }
     file.exceptions(std::ifstream::failbit);
-    const auto end{file.tellg()};
-    file.seekg(0, std::ios::beg);
 
     std::array<char, 8> magic_number;
     u32 cache_version;
@@ -708,7 +714,7 @@ void LoadPipelines(
         }
         return;
     }
-    while (file.tellg() != end) {
+    while (file.peek() != std::char_traits<char>::eof()) {
         if (stop_loading.stop_requested()) {
             return;
         }

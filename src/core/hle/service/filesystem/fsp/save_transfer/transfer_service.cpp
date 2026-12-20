@@ -363,18 +363,56 @@ Result TransferManager::OpenImporter(std::shared_ptr<Importer>* out,
     Key128 mac_key{};
     R_TRY(Keys(package->key_seed, &stream_key, &mac_key));
     auto importer = std::make_shared<Importer>();
-    switch (importer->reader.Open(initial_data, stream_key, mac_key, package->initial_data_mac)) {
+    auto open_err = importer->reader.Open(initial_data, stream_key, mac_key, package->initial_data_mac);
+    const auto default_mac = importer->reader.LastMac();
+    if (open_err == ArchiveReader::Error::Mac) {
+        // Real consoles on newer firmwares can compute the initial-data CMAC with a different
+        // master-key generation than StreamKeyGeneration (5); try all available generations.
+        if (const auto sources = InstalledFsKeySources(system)) {
+            for (int gen = 1; gen <= 20; ++gen) {
+                if (gen == StreamKeyGeneration) {
+                    continue;
+                }
+                const auto alt_mac = DeriveTransferKey(*sources, KeyIndex::InitialDataMac, gen);
+                if (!alt_mac) {
+                    continue;
+                }
+                if (importer->reader.Open(initial_data, stream_key, *alt_mac,
+                                          package->initial_data_mac) == ArchiveReader::Error::None) {
+                    LOG_INFO(Service_FS,
+                             "save transfer: initial data MAC verified with key generation {}",
+                             gen);
+                    open_err = ArchiveReader::Error::None;
+                    break;
+                }
+            }
+        }
+    }
+    switch (open_err) {
     case ArchiveReader::Error::None:
         break;
-    case ArchiveReader::Error::Mac:
+    case ArchiveReader::Error::Mac: {
+        const auto& content = importer->reader.Content();
+        const bool aad_zero = std::all_of(content.aad.begin(), content.aad.end(),
+                                          [](u8 b) { return b == 0; });
+        u64 title_id = 0;
+        std::memcpy(&title_id, content.extra_data.data(), sizeof(title_id));
+        u16 stream_key_gen = 0;
+        if (initial_data.size() >= sizeof(AesGcmStreamHeader)) {
+            AesGcmStreamHeader hdr{};
+            std::memcpy(&hdr, initial_data.data(), sizeof(hdr));
+            stream_key_gen = hdr.key_generation;
+        }
         LOG_WARNING(Service_FS,
-                    "save transfer: import initial data MAC mismatch (computed {:02x}{:02x}{:02x}{:02x}.. "
-                    "expected {:02x}{:02x}{:02x}{:02x}..)",
-                    importer->reader.LastMac()[0], importer->reader.LastMac()[1],
-                    importer->reader.LastMac()[2], importer->reader.LastMac()[3],
+                    "save transfer: import initial data MAC mismatch for {:016X} "
+                    "(computed {:02x}{:02x}{:02x}{:02x}.. expected {:02x}{:02x}{:02x}{:02x}.., "
+                    "stream_key_gen={}, aad_zero={})",
+                    title_id, default_mac[0], default_mac[1], default_mac[2], default_mac[3],
                     package->initial_data_mac[0], package->initial_data_mac[1],
-                    package->initial_data_mac[2], package->initial_data_mac[3]);
+                    package->initial_data_mac[2], package->initial_data_mac[3],
+                    stream_key_gen, aad_zero);
         R_THROW(ResultInitialDataMac);
+    }
     default:
         R_THROW(ResultImportDataVerification);
     }

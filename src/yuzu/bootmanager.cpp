@@ -65,6 +65,7 @@
 #include "yuzu/bootmanager.h"
 #include "yuzu/harbor_desktop.h"
 #include "yuzu/main_window.h"
+#include "yuzu/wayland_pointer_lock.h"
 
 #include "qt_common/render/context.h"
 #include "qt_common/render/emu_thread.h"
@@ -144,6 +145,50 @@ GRenderWindow::GRenderWindow(MainWindow* parent,
     mouse_update_timer.setInterval(default_mouse_update_timeout);
     connect(&mouse_update_timer, &QTimer::timeout, this, &GRenderWindow::UpdateMouse);
     mouse_update_timer.start();
+
+    wayland_pointer_lock = std::make_unique<WaylandPointerLock>();
+}
+
+void GRenderWindow::UpdateMousePanningLock() {
+    const bool want_panning = QtCommon::emu_thread != nullptr && isVisible() && isActiveWindow() &&
+                              Settings::values.mouse_panning.GetValue() &&
+                              !Settings::values.mouse_enabled.GetValue();
+    const bool is_wayland =
+        QtCommon::GetWindowSystemType() == Core::Frontend::WindowSystemType::Wayland;
+
+    if (want_panning) {
+        setCursor(Qt::BlankCursor);
+        if (child_widget) {
+            child_widget->setCursor(Qt::BlankCursor);
+        }
+        has_last_wayland_mouse_pos = false;
+        if (is_wayland && wayland_pointer_lock) {
+            if (!wayland_pointer_lock->IsLocked()) {
+                QWindow* target_win =
+                    (child_widget && child_widget->windowHandle()) ? child_widget->windowHandle()
+                                                                   : windowHandle();
+                wayland_pointer_lock->Lock(target_win, [this](double dx, double dy) {
+                    input_subsystem->GetMouse()->MoveRelative(static_cast<float>(dx),
+                                                              static_cast<float>(dy));
+                });
+            }
+        } else {
+            const int center_x = width() / 2;
+            const int center_y = height() / 2;
+            QCursor::setPos(mapToGlobal(QPoint{center_x, center_y}));
+        }
+    } else {
+        if (wayland_pointer_lock && wayland_pointer_lock->IsLocked()) {
+            wayland_pointer_lock->Unlock();
+        }
+        mouse_constrain_timer.stop();
+        has_last_wayland_mouse_pos = false;
+        input_subsystem->GetMouse()->ResetPanning();
+        unsetCursor();
+        if (child_widget) {
+            child_widget->unsetCursor();
+        }
+    }
 }
 
 void GRenderWindow::ExecuteProgram(std::size_t program_index) {
@@ -155,6 +200,9 @@ void GRenderWindow::Exit() {
 }
 
 GRenderWindow::~GRenderWindow() {
+    if (wayland_pointer_lock) {
+        wayland_pointer_lock->Unlock();
+    }
     input_subsystem->Shutdown();
 }
 
@@ -229,12 +277,18 @@ std::pair<u32, u32> GRenderWindow::ScaleTouch(const QPointF& pos) const {
 }
 
 void GRenderWindow::closeEvent(QCloseEvent* event) {
+    if (Settings::values.mouse_panning.GetValue()) {
+        Settings::values.mouse_panning = false;
+    }
+    UpdateMousePanningLock();
     emit Closed();
     QWidget::closeEvent(event);
 }
 
 void GRenderWindow::leaveEvent(QEvent* event) {
-    if (Settings::values.mouse_panning) {
+    const bool is_wayland =
+        QtCommon::GetWindowSystemType() == Core::Frontend::WindowSystemType::Wayland;
+    if (!is_wayland && Settings::values.mouse_panning) {
         const QRect& rect = QWidget::geometry();
         QPoint position = QCursor::pos();
 
@@ -430,6 +484,14 @@ void GRenderWindow::keyPressEvent(QKeyEvent* event) {
      * event->nativeModifiers() can distinguish between left and right keys and numlock,
      * capslock, scroll lock.
      */
+    if (!event->isAutoRepeat() && event->key() == Qt::Key_Escape &&
+        Settings::values.mouse_panning.GetValue()) {
+        Settings::values.mouse_panning = false;
+        UpdateMousePanningLock();
+        LOG_INFO(Frontend, "Mouse-to-right-stick panning: OFF (Escape)");
+        event->accept();
+        return;
+    }
     if (!event->isAutoRepeat()) {
         const auto modifier = QtModifierToSwitchModifier(event->modifiers());
         const auto key = QtKeyToSwitchKey(Qt::Key(event->key()));
@@ -502,6 +564,32 @@ void GRenderWindow::mouseMoveEvent(QMouseEvent* event) {
     if (event->source() == Qt::MouseEventSynthesizedBySystem) {
         return;
     }
+
+    // When Wayland pointer lock is active, relative_motion events already feed hardware deltas
+    // into Mouse::MoveRelative() directly.
+    if (wayland_pointer_lock && wayland_pointer_lock->IsLocked()) {
+        mouse_constrain_timer.stop();
+        emit MouseActivity();
+        return;
+    }
+
+    const bool is_wayland =
+        QtCommon::GetWindowSystemType() == Core::Frontend::WindowSystemType::Wayland;
+    if (is_wayland && Settings::values.mouse_panning.GetValue() &&
+        !Settings::values.mouse_enabled.GetValue()) {
+        const QPointF cur = event->position();
+        if (has_last_wayland_mouse_pos) {
+            const QPointF delta = cur - last_wayland_mouse_pos;
+            input_subsystem->GetMouse()->MoveRelative(static_cast<float>(delta.x()),
+                                                      static_cast<float>(delta.y()));
+        }
+        last_wayland_mouse_pos = cur;
+        has_last_wayland_mouse_pos = true;
+        mouse_constrain_timer.stop();
+        emit MouseActivity();
+        return;
+    }
+
     // Qt sometimes returns the parent coordinates. To avoid this we read the global mouse
     // coordinates and map them to the current render area
     const auto pos = mapFromGlobal(QCursor::pos());
@@ -713,6 +801,10 @@ void GRenderWindow::focusOutEvent(QFocusEvent* event) {
     input_subsystem->GetKeyboard()->ReleaseAllKeys();
     input_subsystem->GetTouchScreen()->ReleaseAllTouch();
     input_subsystem->GetMouse()->ReleaseAllButtons();
+    if (Settings::values.mouse_panning.GetValue()) {
+        Settings::values.mouse_panning = false;
+    }
+    UpdateMousePanningLock();
 }
 
 void GRenderWindow::resizeEvent(QResizeEvent* event) {
@@ -784,6 +876,10 @@ bool GRenderWindow::InitRenderTarget() {
 }
 
 void GRenderWindow::ReleaseRenderTarget() {
+    if (Settings::values.mouse_panning.GetValue()) {
+        Settings::values.mouse_panning = false;
+    }
+    UpdateMousePanningLock();
     if (child_widget) {
         layout()->removeWidget(child_widget);
         child_widget->deleteLater();
@@ -953,7 +1049,20 @@ void GRenderWindow::showEvent(QShowEvent* event) {
             Qt::UniqueConnection);
 }
 
+void GRenderWindow::focusInEvent(QFocusEvent* event) {
+    QWidget::focusInEvent(event);
+    // Never auto-lock the mouse on focus enter (e.g. Hyprland focus-follows-mouse);
+    // mouse panning is only engaged explicitly via Ctrl+F9 while playing.
+}
+
 bool GRenderWindow::eventFilter(QObject* object, QEvent* event) {
+    if (event->type() == QEvent::WindowDeactivate) {
+        if (Settings::values.mouse_panning.GetValue()) {
+            Settings::values.mouse_panning = false;
+        }
+        UpdateMousePanningLock();
+        return false;
+    }
     if (event->type() == QEvent::HoverMove) {
         if (Settings::values.mouse_panning || Settings::values.mouse_enabled) {
             auto* hover_event = static_cast<QMouseEvent*>(event);

@@ -24,6 +24,8 @@ constexpr Common::UUID TAS_UUID =
     Common::UUID{{0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x7, 0xA5, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0}};
 constexpr Common::UUID VIRTUAL_UUID =
     Common::UUID{{0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x7, 0xFF, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0}};
+constexpr Common::UUID MOUSE_PANNING_UUID =
+    Common::UUID{{0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x7, 0xFE, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0}};
 
 EmulatedController::EmulatedController(NpadIdType npad_id_type_) : npad_id_type(npad_id_type_) {}
 
@@ -547,6 +549,55 @@ void EmulatedController::ReloadInput() {
                 },
         });
     }
+
+    // Bind automatic mouse-panning -> right thumbstick & gyro bridges on Player 1 and Handheld
+    // so enabling Mouse Panning drives both RStick and SixAxis gyro (Splatoon, Zelda, etc.)
+    // without unbinding keyboard/gamepad sticks or physical controller motion sensors.
+    mouse_rstick_device.reset();
+    mouse_motion_device.reset();
+    if (npad_id_type == NpadIdType::Player1 || npad_id_type == NpadIdType::Handheld) {
+        Common::ParamPackage mouse_rstick_param{
+            "engine:mouse,port:0,axis_x:0,axis_y:1,deadzone:0.0,range:1.0,threshold:0.5"};
+        mouse_rstick_device = Common::Input::CreateInputDevice(mouse_rstick_param);
+        if (mouse_rstick_device) {
+            mouse_rstick_device->SetCallback({
+                .on_change =
+                    [this](const Common::Input::CallbackStatus& callback) {
+                        const bool panning = Settings::values.mouse_panning.GetValue() &&
+                                             !Settings::values.mouse_enabled.GetValue();
+                        if (!panning &&
+                            controller.stick_values[Settings::NativeAnalog::RStick].uuid !=
+                                MOUSE_PANNING_UUID) {
+                            return;
+                        }
+                        SetStick(callback, Settings::NativeAnalog::RStick, MOUSE_PANNING_UUID);
+                    },
+            });
+        }
+
+        Common::ParamPackage mouse_motion_param{
+            "engine:mouse,port:0,pad:1,motion:0,threshold:0.0001"};
+        mouse_motion_device = Common::Input::CreateInputDevice(mouse_motion_param);
+        if (mouse_motion_device) {
+            mouse_motion_device->SetCallback({
+                .on_change =
+                    [this](const Common::Input::CallbackStatus& callback) {
+                        const bool panning = Settings::values.mouse_panning.GetValue() &&
+                                             !Settings::values.mouse_enabled.GetValue();
+                        if (!panning) {
+                            if (!mouse_motion_active) {
+                                return;
+                            }
+                            mouse_motion_active = false;
+                        } else {
+                            mouse_motion_active = true;
+                        }
+                        SetMotion(callback, 0);
+                        SetMotion(callback, 1);
+                    },
+            });
+        }
+    }
     turbo_button_state = 0;
     is_initialized = true;
 }
@@ -597,6 +648,8 @@ void EmulatedController::UnloadInput() {
     for (auto& motion : virtual_motion_devices) {
         motion.reset();
     }
+    mouse_rstick_device.reset();
+    mouse_motion_device.reset();
     for (auto& camera : camera_devices) {
         camera.reset();
     }
@@ -974,12 +1027,19 @@ void EmulatedController::SetStick(const Common::Input::CallbackStatus& callback,
     // Only read stick values that have the same uuid or are over the threshold to avoid flapping
     if (controller.stick_values[index].uuid != uuid) {
         const bool is_tas = uuid == TAS_UUID;
+        const bool is_mouse_panning = uuid == MOUSE_PANNING_UUID;
         if (is_tas && stick_value.x.value == 0 && stick_value.y.value == 0) {
             trigger_guard.Cancel();
             return;
         }
-        if (!is_tas && !stick_value.down && !stick_value.up && !stick_value.left &&
-            !stick_value.right) {
+        if (is_mouse_panning) {
+            if (std::abs(stick_value.x.value) <= 0.001f &&
+                std::abs(stick_value.y.value) <= 0.001f) {
+                trigger_guard.Cancel();
+                return;
+            }
+        } else if (!is_tas && !stick_value.down && !stick_value.up && !stick_value.left &&
+                   !stick_value.right) {
             trigger_guard.Cancel();
             return;
         }

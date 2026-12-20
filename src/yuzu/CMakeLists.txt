@@ -224,6 +224,8 @@ add_executable(yuzu
     util/url_request_interceptor.h
     util/util.cpp
     util/util.h
+    wayland_pointer_lock.cpp
+    wayland_pointer_lock.h
 
     user_data_migration.h user_data_migration.cpp
 
@@ -265,6 +267,54 @@ if (ENABLE_LSFG)
     target_sources(yuzu PRIVATE
         harbor_frame_gen.cpp
         harbor_frame_gen.h)
+endif()
+
+if (UNIX AND NOT APPLE AND NOT ANDROID)
+    find_package(PkgConfig QUIET)
+    find_program(WAYLAND_SCANNER_BIN wayland-scanner)
+    if (PkgConfig_FOUND AND WAYLAND_SCANNER_BIN)
+        pkg_check_modules(WAYLAND_CLIENT QUIET wayland-client)
+        pkg_check_modules(WAYLAND_PROTOCOLS QUIET wayland-protocols)
+        if (WAYLAND_CLIENT_FOUND AND WAYLAND_PROTOCOLS_FOUND)
+            pkg_get_variable(WAYLAND_PROTOCOLS_DIR wayland-protocols pkgdatadir)
+            set(WL_PTR_CONSTRAINTS_XML "${WAYLAND_PROTOCOLS_DIR}/unstable/pointer-constraints/pointer-constraints-unstable-v1.xml")
+            set(WL_REL_PTR_XML "${WAYLAND_PROTOCOLS_DIR}/unstable/relative-pointer/relative-pointer-unstable-v1.xml")
+            if (EXISTS "${WL_PTR_CONSTRAINTS_XML}" AND EXISTS "${WL_REL_PTR_XML}")
+                set(WL_PTR_CONSTRAINTS_H "${CMAKE_CURRENT_BINARY_DIR}/pointer-constraints-unstable-v1-client-protocol.h")
+                set(WL_PTR_CONSTRAINTS_C "${CMAKE_CURRENT_BINARY_DIR}/pointer-constraints-unstable-v1-client-protocol.c")
+                set(WL_REL_PTR_H "${CMAKE_CURRENT_BINARY_DIR}/relative-pointer-unstable-v1-client-protocol.h")
+                set(WL_REL_PTR_C "${CMAKE_CURRENT_BINARY_DIR}/relative-pointer-unstable-v1-client-protocol.c")
+
+                add_custom_command(
+                    OUTPUT "${WL_PTR_CONSTRAINTS_H}"
+                    COMMAND "${WAYLAND_SCANNER_BIN}" client-header "${WL_PTR_CONSTRAINTS_XML}" "${WL_PTR_CONSTRAINTS_H}"
+                    DEPENDS "${WL_PTR_CONSTRAINTS_XML}"
+                )
+                add_custom_command(
+                    OUTPUT "${WL_PTR_CONSTRAINTS_C}"
+                    COMMAND "${WAYLAND_SCANNER_BIN}" private-code "${WL_PTR_CONSTRAINTS_XML}" "${WL_PTR_CONSTRAINTS_C}"
+                    DEPENDS "${WL_PTR_CONSTRAINTS_XML}"
+                )
+                add_custom_command(
+                    OUTPUT "${WL_REL_PTR_H}"
+                    COMMAND "${WAYLAND_SCANNER_BIN}" client-header "${WL_REL_PTR_XML}" "${WL_REL_PTR_H}"
+                    DEPENDS "${WL_REL_PTR_XML}"
+                )
+                add_custom_command(
+                    OUTPUT "${WL_REL_PTR_C}"
+                    COMMAND "${WAYLAND_SCANNER_BIN}" private-code "${WL_REL_PTR_XML}" "${WL_REL_PTR_C}"
+                    DEPENDS "${WL_REL_PTR_XML}"
+                )
+
+                target_sources(yuzu PRIVATE
+                    "${WL_PTR_CONSTRAINTS_H}" "${WL_PTR_CONSTRAINTS_C}"
+                    "${WL_REL_PTR_H}" "${WL_REL_PTR_C}")
+                target_include_directories(yuzu PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" ${WAYLAND_CLIENT_INCLUDE_DIRS})
+                target_link_libraries(yuzu PRIVATE ${WAYLAND_CLIENT_LINK_LIBRARIES})
+                target_compile_definitions(yuzu PRIVATE HARBOR_HAS_WAYLAND_POINTER_LOCK=1)
+            endif()
+        endif()
+    endif()
 endif()
 
 if (ENABLE_RESHADE)

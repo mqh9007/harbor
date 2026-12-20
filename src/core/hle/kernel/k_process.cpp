@@ -1289,6 +1289,15 @@ void KProcess::LoadModule(KernelCore& kernel, CodeSet code_set, KProcessAddress 
     ReprotectSegment(code_set.CodeSegment(), Svc::MemoryPermission::ReadExecute);
     ReprotectSegment(code_set.RODataSegment(), Svc::MemoryPermission::Read);
     ReprotectSegment(code_set.DataSegment(), Svc::MemoryPermission::ReadWrite);
+    if (code_set.nvn_hle_code_segment.size != 0) {
+        // Keep guest permission Read (not ReadExecute) so rtld's CodeStatic RX module scanner
+        // does not mistake the trampoline page for an NSO module. Dynarmic fetches code from any
+        // mapped page via MemoryReadCode().
+        ReprotectSegment(code_set.nvn_hle_code_segment, Svc::MemoryPermission::Read);
+    }
+    if (code_set.nvn_hle_data_segment.size != 0) {
+        ReprotectSegment(code_set.nvn_hle_data_segment, Svc::MemoryPermission::ReadWrite);
+    }
 
 #ifdef HAS_NCE
     const auto& patch = code_set.PatchSegment();
@@ -1308,6 +1317,12 @@ void KProcess::LoadModule(KernelCore& kernel, CodeSet code_set, KProcessAddress 
         ReprotectSegment(code_set.PatchSegment(), Svc::MemoryPermission::None);
         if (post_patch.size != 0) {
             ReprotectSegment(code_set.PostPatchSegment(), Svc::MemoryPermission::None);
+        }
+        if (code_set.nvn_hle_code_segment.size != 0) {
+            buffer.Protect(GetInteger(base_addr + code_set.nvn_hle_code_segment.addr),
+                           code_set.nvn_hle_code_segment.size,
+                           Common::MemoryPermission::Read | Common::MemoryPermission::Execute);
+            ReprotectSegment(code_set.nvn_hle_code_segment, Svc::MemoryPermission::None);
         }
     }
 #endif

@@ -443,6 +443,12 @@ public:
     [[nodiscard]] bool Seek(s64 offset, SeekOrigin origin = SeekOrigin::SetOrigin) const;
 
     /**
+     * Stateless positioned read at a byte offset without mutating the file cursor.
+     * Uses POSIX pread() on Linux/Android/macOS for lock-free concurrent reads.
+     */
+    [[nodiscard]] size_t ReadAt(u8* data, size_t length, size_t offset) const;
+
+    /**
      * Gets the current position of the file pointer.
      *
      * @returns The current position of the file pointer.

@@ -484,6 +484,13 @@ public:
      */
     void RasterizerMarkRegionCached(Common::ProcessAddress vaddr, u64 size, bool cached);
 
+    /// Registers a guest VA range known to be GPU-only (NVN CPU_NO_ACCESS memory pool),
+    /// allowing RasterizerMarkRegionCached to bypass mprotect/VirtualProtect syscalls.
+    void RegisterGpuOnlyRange(u64 vaddr, u64 size);
+    void UnregisterGpuOnlyRange(u64 vaddr, u64 size);
+    void ClearGpuOnlyRanges();
+    [[nodiscard]] u64 GetGpuOnlyMprotectSkipped() const;
+
     /**
      * Marks each page within the specified address range as debug or non-debug.
      * Debug addresses are not accessible from fastmem pointers.

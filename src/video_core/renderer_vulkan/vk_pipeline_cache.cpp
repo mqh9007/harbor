@@ -649,10 +649,15 @@ void PipelineCache::LoadDiskResources(u64 title_id, std::stop_token stop_loading
     }
     pipeline_cache_filename = base_dir / "vulkan.bin";
 
+    const auto load_start = std::chrono::steady_clock::now();
+    size_t initial_cache_size = 0;
     if (use_vulkan_pipeline_cache) {
         vulkan_pipeline_cache_filename = base_dir / "vulkan_pipelines.bin";
         vulkan_pipeline_cache =
             LoadVulkanPipelineCache(vulkan_pipeline_cache_filename, CACHE_VERSION);
+        if (vulkan_pipeline_cache) {
+            vulkan_pipeline_cache.Read(&initial_cache_size, nullptr);
+        }
     }
 
     struct {
@@ -660,27 +665,48 @@ void PipelineCache::LoadDiskResources(u64 title_id, std::stop_token stop_loading
         size_t total{};
         size_t built{};
         bool has_loaded{};
+        std::chrono::steady_clock::time_point last_callback{};
         std::unique_ptr<PipelineStatistics> statistics;
     } state;
 
     if (device.IsKhrPipelineExecutablePropertiesEnabled()) {
         state.statistics = std::make_unique<PipelineStatistics>(device);
     }
+    const auto notify_progress = [&state, &callback](size_t built, size_t total, bool force) {
+        const auto now = std::chrono::steady_clock::now();
+        bool should_notify = false;
+        {
+            std::scoped_lock lock{state.mutex};
+            if (state.has_loaded &&
+                (force || built == total ||
+                 now - state.last_callback >= std::chrono::milliseconds{25})) {
+                state.last_callback = now;
+                should_notify = true;
+            }
+        }
+        if (should_notify) {
+            callback(VideoCore::LoadCallbackStage::Build, built, total);
+        }
+    };
     const auto load_compute{[&](std::ifstream& file, FileEnvironment env) {
         ComputePipelineCacheKey key;
         file.read(reinterpret_cast<char*>(&key), sizeof(key));
 
-        workers.QueueWork([this, key, env_ = std::move(env), &state, &callback]() mutable {
-            ShaderPools pools;
+        workers.QueueWork([this, key, env_ = std::move(env), &state, &notify_progress]() mutable {
+            thread_local ShaderPools pools;
+            pools.ReleaseContents();
             auto pipeline{CreateComputePipeline(pools, key, env_, state.statistics.get(), false)};
-            std::scoped_lock lock{state.mutex};
-            if (pipeline) {
-                compute_cache.emplace(key, std::move(pipeline));
+            size_t built{};
+            size_t total{};
+            {
+                std::scoped_lock lock{state.mutex};
+                if (pipeline) {
+                    compute_cache.emplace(key, std::move(pipeline));
+                }
+                built = ++state.built;
+                total = state.total;
             }
-            ++state.built;
-            if (state.has_loaded) {
-                callback(VideoCore::LoadCallbackStage::Build, state.built, state.total);
-            }
+            notify_progress(built, total, false);
         });
         ++state.total;
     }};
@@ -716,8 +742,9 @@ void PipelineCache::LoadDiskResources(u64 title_id, std::stop_token stop_loading
             return;
         }
 
-        workers.QueueWork([this, key, envs_ = std::move(envs), &state, &callback]() mutable {
-            ShaderPools pools;
+        workers.QueueWork([this, key, envs_ = std::move(envs), &state, &notify_progress]() mutable {
+            thread_local ShaderPools pools;
+            pools.ReleaseContents();
             boost::container::static_vector<Shader::Environment*, 5> env_ptrs;
             for (auto& env : envs_) {
                 env_ptrs.push_back(&env);
@@ -725,14 +752,17 @@ void PipelineCache::LoadDiskResources(u64 title_id, std::stop_token stop_loading
             auto pipeline{CreateGraphicsPipeline(pools, key, MakeSpan(env_ptrs),
                                                  state.statistics.get(), false)};
 
-            std::scoped_lock lock{state.mutex};
-            if (pipeline) {
-                graphics_cache.emplace(key, std::move(pipeline));
+            size_t built{};
+            size_t total{};
+            {
+                std::scoped_lock lock{state.mutex};
+                if (pipeline) {
+                    graphics_cache.emplace(key, std::move(pipeline));
+                }
+                built = ++state.built;
+                total = state.total;
             }
-            ++state.built;
-            if (state.has_loaded) {
-                callback(VideoCore::LoadCallbackStage::Build, state.built, state.total);
-            }
+            notify_progress(built, total, false);
         });
         ++state.total;
     }};
@@ -741,20 +771,33 @@ void PipelineCache::LoadDiskResources(u64 title_id, std::stop_token stop_loading
 
     LOG_INFO(Render_Vulkan, "Total Pipeline Count: {}", state.total);
 
-    std::unique_lock lock{state.mutex};
+    {
+        std::scoped_lock lock{state.mutex};
+        state.has_loaded = true;
+        state.last_callback = std::chrono::steady_clock::now();
+    }
     callback(VideoCore::LoadCallbackStage::Build, 0, state.total);
-    state.has_loaded = true;
-    lock.unlock();
 
     workers.WaitForRequests(stop_loading);
+    callback(VideoCore::LoadCallbackStage::Build, state.built, state.total);
+    const auto load_elapsed_ms = std::chrono::duration<double, std::milli>(
+                                     std::chrono::steady_clock::now() - load_start)
+                                     .count();
+    LOG_INFO(Render_Vulkan, "Loaded {} pipelines in {:.1f} ms", state.built, load_elapsed_ms);
 
     if (use_vulkan_pipeline_cache) {
-        SerializeVulkanPipelineCache(vulkan_pipeline_cache_filename, vulkan_pipeline_cache,
-                                     CACHE_VERSION);
         size_t size = 0;
-        vulkan_pipeline_cache.Read(&size, nullptr);
+        if (vulkan_pipeline_cache) {
+            vulkan_pipeline_cache.Read(&size, nullptr);
+        }
         last_cache_size.store(size, std::memory_order_relaxed);
         last_flush = std::chrono::steady_clock::now();
+        if (size != initial_cache_size && size > 0) {
+            serialization_thread.QueueWork([this]() {
+                SerializeVulkanPipelineCache(vulkan_pipeline_cache_filename, vulkan_pipeline_cache,
+                                             CACHE_VERSION);
+            });
+        }
     }
 
     if (state.statistics) {
@@ -1166,7 +1209,7 @@ vk::PipelineCache PipelineCache::LoadVulkanPipelineCache(const std::filesystem::
         file.read(cache_data.data(), cache_size);
 
         LOG_INFO(Render_Vulkan,
-                 "Loaded Vulkan driver pipeline cache: ", Common::FS::PathToUTF8String(filename));
+                 "Loaded Vulkan driver pipeline cache: {}", Common::FS::PathToUTF8String(filename));
 
         return create_pipeline_cache(cache_size, cache_data.data());
 

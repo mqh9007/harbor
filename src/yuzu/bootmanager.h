@@ -28,6 +28,7 @@
 #include "core/frontend/emu_window.h"
 
 class MainWindow;
+class WaylandPointerLock;
 class QCamera;
 class QImageCapture;
 class QMediaCaptureSession;
@@ -129,6 +130,9 @@ public:
     /// Instructs the window to exit the application.
     void Exit();
 
+    /// Synchronizes cursor visibility and Wayland/X11/Windows pointer lock with mouse_panning state.
+    void UpdateMousePanningLock();
+
 public slots:
     void OnFramebufferSizeChanged();
 
@@ -188,8 +192,12 @@ private:
 
     QTimer mouse_constrain_timer;
     QTimer mouse_update_timer;
+    std::unique_ptr<WaylandPointerLock> wayland_pointer_lock;
+    QPointF last_wayland_mouse_pos{};
+    bool has_last_wayland_mouse_pos = false;
 
 protected:
     void showEvent(QShowEvent* event) override;
+    void focusInEvent(QFocusEvent* event) override;
     bool eventFilter(QObject* object, QEvent* event) override;
 };

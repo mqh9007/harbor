@@ -19,6 +19,7 @@
 #include <io.h>
 #include <share.h>
 #else
+#include <cerrno>
 #include <unistd.h>
 #endif
 
@@ -455,6 +456,34 @@ s64 IOFile::Tell() const {
     errno = 0;
 
     return ftello(file);
+}
+
+size_t IOFile::ReadAt(u8* data, size_t length, size_t offset) const {
+    if (!IsOpen() || length == 0) {
+        return 0;
+    }
+
+#ifndef _WIN32
+    const int fd = fileno(file);
+    size_t total = 0;
+    while (total < length) {
+        const ssize_t n = ::pread(fd, data + total, length - total,
+                                  static_cast<off_t>(offset + total));
+        if (n > 0) {
+            total += static_cast<size_t>(n);
+        } else if (n == 0) {
+            break;
+        } else if (errno != EINTR) {
+            break;
+        }
+    }
+    return total;
+#else
+    if (!Seek(static_cast<s64>(offset))) {
+        return 0;
+    }
+    return ReadSpan(std::span{data, length});
+#endif
 }
 
 } // namespace Common::FS

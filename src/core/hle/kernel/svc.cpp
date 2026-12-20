@@ -12,6 +12,7 @@
 #include "core/core.h"
 #include "core/hle/kernel/k_process.h"
 #include "core/hle/kernel/svc.h"
+#include "core/nvn_hle.h"
 
 namespace Kernel::Svc {
 
@@ -2369,6 +2370,10 @@ static void Call32(Core::System& system, u32 imm, std::span<uint64_t, 8> args) {
 }
 
 static void Call64(Core::System& system, u32 imm, std::span<uint64_t, 8> args) {
+    if (Core::NvnHle::IsHypercall(imm)) [[unlikely]] {
+        system.GetNvnHle().HandleHypercall(GetCurrentThreadPointer(system.Kernel()), imm, args);
+        return;
+    }
     switch (SvcId(imm)) {
     case SvcId::SetHeapSize: return SvcWrap_SetHeapSize64(system, args);
     case SvcId::SetMemoryPermission: return SvcWrap_SetMemoryPermission64(system, args);
