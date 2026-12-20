@@ -42,6 +42,7 @@ Android builds come from Gradle in `src/android`. See [deploy](docs/deploy.md).
 - [Evidence](docs/evidence.md)
 - [Deploy](docs/deploy.md)
 - [Notes](docs/notes.md)
+- [NVN HLE, performance, and mouse camera](docs/harbor/nvn-hle-perf.md)
 - Other files already in `docs/`:
   - [Build](docs/Build.md)
   - [Caveats](docs/Caveats.md)
