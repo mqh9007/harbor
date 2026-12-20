@@ -102,6 +102,28 @@ int main() {
               explicit_pitch.maybe_unaligned_layer_stride == LayerBytes + 4096,
           "explicit render-target pitch is preserved");
 
+    // Layered color and depth render targets with array_pitch == 0 must derive a non-zero stride.
+    Maxwell3D::Regs::RenderTargetConfig layered_color{};
+    layered_color.width = Width;
+    layered_color.height = Height;
+    layered_color.format = Tegra::RenderTargetFormat::A8B8G8R8_UNORM;
+    layered_color.depth.Assign(2);
+    const ImageInfo layered_color_info{layered_color, samples};
+    Check(layered_color_info.resources.layers == 2 && layered_color_info.layer_stride != 0 &&
+              VideoCommon::CalculateGuestSizeInBytes(layered_color_info) >= 2 * LayerBytes,
+          "layered color render target with array_pitch 0 derives a valid layer_stride");
+
+    Maxwell3D::Regs::Zeta layered_depth{};
+    layered_depth.format = Tegra::DepthFormat::Z32_FLOAT;
+    Maxwell3D::Regs::ZetaSize layered_depth_size{};
+    layered_depth_size.width = Width;
+    layered_depth_size.height = Height;
+    layered_depth_size.depth.Assign(2);
+    const ImageInfo layered_depth_info{layered_depth, layered_depth_size, samples};
+    Check(layered_depth_info.resources.layers == 2 && layered_depth_info.layer_stride != 0 &&
+              VideoCommon::CalculateGuestSizeInBytes(layered_depth_info) >= 2 * LayerBytes,
+          "layered depth render target with array_pitch 0 derives a valid layer_stride");
+
     if (failures == 0) {
         std::puts("texture_cache_stride_selftest: all checks passed");
     }

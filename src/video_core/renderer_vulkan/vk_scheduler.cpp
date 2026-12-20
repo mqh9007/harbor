@@ -580,7 +580,13 @@ void Scheduler::InvalidateState() {
 }
 
 void Scheduler::EndPendingOperations() {
-    query_cache->CounterReset(VideoCommon::QueryType::ZPassPixelCount64);
+    // Keep occlusion query samples across command buffer submits at High GPU accuracy so a submit
+    // between counter clear and report does not zero accumulated samples and cull visible objects.
+    if (Settings::IsGPULevelHigh()) {
+        query_cache->CounterClose(VideoCommon::QueryType::ZPassPixelCount64);
+    } else {
+        query_cache->CounterReset(VideoCommon::QueryType::ZPassPixelCount64);
+    }
     EndRenderPass();
 }
 

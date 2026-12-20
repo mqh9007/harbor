@@ -180,6 +180,10 @@ ImageInfo::ImageInfo(const Maxwell3D::Regs::RenderTargetConfig& ct,
         type = ImageType::e2D;
         resources.layers = ct.depth;
     }
+    if (resources.layers > 1 && layer_stride == 0) {
+        layer_stride = CalculateLayerStride(*this);
+        maybe_unaligned_layer_stride = CalculateLayerSize(*this);
+    }
 }
 
 ImageInfo::ImageInfo(const Maxwell3D::Regs::Zeta& zt, const Maxwell3D::Regs::ZetaSize& zt_size,
@@ -222,6 +226,10 @@ ImageInfo::ImageInfo(const Maxwell3D::Regs::Zeta& zt, const Maxwell3D::Regs::Zet
             resources.layers = 1;
             break;
         }
+    }
+    if (resources.layers > 1 && layer_stride == 0) {
+        layer_stride = CalculateLayerStride(*this);
+        maybe_unaligned_layer_stride = CalculateLayerSize(*this);
     }
 }
 

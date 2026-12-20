@@ -47,7 +47,14 @@ namespace VideoCore {
 
 /// @brief Creates an emulated GPU instance using the given system context.
 void CreateGPU(std::optional<Tegra::GPU>& gpu, Core::Frontend::EmuWindow& emu_window, Core::System& system) {
-    Settings::UpdateRescalingInfo();
+    const u64 program_id = Settings::GetCurrentProgramID();
+    Settings::UpdateRescalingInfo(program_id);
+    if (Settings::ResolutionScaleLockedTo1X(program_id)) {
+        LOG_INFO(HW_GPU,
+                 "Resolution locked to 1x for {:016X} to keep ink coverage, turf points and "
+                 "special gauge accurate",
+                 program_id);
+    }
 
     const auto nvdec_value = Settings::values.nvdec_emulation.GetValue();
     const bool use_nvdec = nvdec_value != Settings::NvdecEmulation::Off;

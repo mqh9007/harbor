@@ -1646,6 +1646,12 @@ ImageId TextureCache<P>::JoinImages(const ImageInfo& info, GPUVAddr gpu_addr, DA
         }
     }
 
+    if (new_info.type != ImageType::Linear && new_info.resources.layers > 1 &&
+        new_info.layer_stride == 0) {
+        new_info.layer_stride = CalculateLayerStride(new_info);
+        new_info.maybe_unaligned_layer_stride = CalculateLayerSize(new_info);
+    }
+
     const ImageId new_image_id = slot_images.insert(runtime, new_info, gpu_addr, cpu_addr);
     Image& new_image = slot_images[new_image_id];
 

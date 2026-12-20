@@ -369,8 +369,23 @@ void TranslateResolutionInfo(ResolutionSetup setup, ResolutionScalingInfo& info)
     info.active = info.up_scale != 1 || info.down_shift != 0;
 }
 
-void UpdateRescalingInfo() {
-    const auto setup = values.resolution_setup.GetValue();
+bool ResolutionScaleLockedTo1X(u64 program_id) {
+    switch (program_id) {
+    case 0x01003BC0000A0000ULL: // Splatoon 2 (US)
+    case 0x0100F8F0000A2000ULL: // Splatoon 2 (EU)
+    case 0x01003C700009C000ULL: // Splatoon 2 (JP)
+    case 0x0100C2500FC20000ULL: // Splatoon 3 (all regions)
+        return true;
+    default:
+        return false;
+    }
+}
+
+void UpdateRescalingInfo(u64 program_id) {
+    const u64 effective_program_id = program_id != 0 ? program_id : GetCurrentProgramID();
+    const auto setup = ResolutionScaleLockedTo1X(effective_program_id)
+                           ? ResolutionSetup::Res1X
+                           : values.resolution_setup.GetValue();
     auto& info = values.resolution_info;
     TranslateResolutionInfo(setup, info);
 }
