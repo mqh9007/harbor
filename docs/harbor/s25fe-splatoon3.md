@@ -94,3 +94,40 @@ all six generated load/store helpers with aligned and unaligned addresses above
 emitter. This establishes a shader bug, not that Splatoon 3 exercises this path
 in the corrupted scene. RC8 device acceptance is pending. No driver features,
 services or accuracy settings change in this candidate.
+
+## v0.3.27 AMD/Xclipse vertex stride alignment and graphics backports
+
+The stretched 3D geometry and horizontal corruption seen on AMD/Xclipse GPUs in
+Splatoon 3 (`radv-artifacts.png`, `baseline.png`) is caused by AMD/Xclipse
+hardware misreading vertex streams whose binding stride is not a multiple of 4
+bytes, compounded by dynamic vertex input pipelines omitting
+`VK_DYNAMIC_STATE_VERTEX_INPUT_BINDING_STRIDE_EXT` when only a stream stride
+changes between draws.
+
+`v0.3.27` resolves this and brings Harbor up to date with upstream Eden and
+downstream Switch emulator fixes (`openpak/prds#644`):
+
+- On AMD and Samsung Xclipse GPUs (`vendorID == 0x1002` or AMD/RADV/Samsung
+  driver IDs), round non-zero vertex strides up to a multiple of 4 bytes in
+  fixed pipeline state, `vkCmdSetVertexInputEXT`, and vertex buffer bindings,
+  and copy unaligned vertex streams through a bounded compute pass
+  (`src/video_core/host_shaders/vulkan_change_buffer_stride.comp`).
+- Track active vertex stream strides in `RasterizerVulkan::UpdateVertexInput`
+  so `vkCmdSetVertexInputEXT` is re-recorded whenever an active stream's stride
+  changes even after `BindGraphicsVertexBuffers` clears `Dirty::VertexBuffers`.
+- Derive `layer_stride` for layered color/depth render targets with
+  `array_pitch == 0` and multi-layer joined images (Splatoon 2 swizzle crash).
+- Enforce native 1x resolution for Splatoon 2 (US/EU/JP) and Splatoon 3 without
+  overwriting the user's saved resolution setting.
+- Backport 23 upstream Eden `video_core` / `shader_recompiler` fixes since
+  2026-10-24 (including `VK_EXT_depth_clip_enable`, async shader side-effect
+  preservation, `WAIT_FOR_IDLE` memory barrier, `TextureCache` preemptive
+  downloads and `ReinterpretImage` clamping, storage buffer base search
+  stopping at `U1` truth values, and occlusion query publication ordering).
+
+Verified on desktop Linux with `AMD Radeon 780M Graphics (RADV PHOENIX)` (RDNA3)
+and `NVIDIA Quadro P1000` on Splatoon 3 (`v12.0.1`) and Splatoon 2 (`v5.5.2`)
+with zero Vulkan errors/warnings and clean 3D rendering, plus
+`test-spirv-ssbo.sh`, `test-nce-interpreter.sh`, and
+`texture_cache_stride_selftest`. Phone acceptance on S25 FE Xclipse 940 follows
+the `v0.3.27` APK build.

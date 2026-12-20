@@ -442,7 +442,7 @@ VertexStridePass::VertexStridePass(const Device& device_, Scheduler& scheduler_,
 void VertexStridePass::Run(VkBuffer source, VkDeviceSize source_range, VkBuffer destination,
                            VkDeviceSize destination_range, u32 source_offset, u32 source_end,
                            u32 stride, u32 aligned_stride, u32 vertex_count) {
-    compute_pass_descriptor_queue.Acquire();
+    compute_pass_descriptor_queue.Acquire(scheduler, 2);
     compute_pass_descriptor_queue.AddBuffer(source, 0, source_range);
     compute_pass_descriptor_queue.AddBuffer(destination, 0, destination_range);
     const void* const descriptor_data{compute_pass_descriptor_queue.UpdateData()};

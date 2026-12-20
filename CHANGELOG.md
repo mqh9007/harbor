@@ -3,6 +3,16 @@
 Only OpenPak's changes are listed; everything else is upstream Eden. `git log` stays the
 source of truth. Tags are `vX.Y.Z`; rc tags never build.
 
+## v0.3.27 — 2026-12-20
+
+- Fix Splatoon 2 and Splatoon 3 graphical corruption and backport post-2026-10-24 upstream Eden and downstream Switch emulator graphics/sync fixes (`openpak/prds#644`):
+  - Realign non-4-byte-multiple vertex buffer strides via a bounded compute pass (`vulkan_change_buffer_stride.comp`) and align vertex strides in fixed pipeline state, dynamic vertex input, and vertex buffer bindings on AMD and Samsung Xclipse GPUs (fixes stretched 3D geometry and horizontal corruption in Splatoon 3 on desktop RADV and Android Xclipse RADV).
+  - Re-record `vkCmdSetVertexInputEXT` whenever any active vertex stream's stride changes even after `BindGraphicsVertexBuffers` clears `Dirty::VertexBuffers`, preventing stale strides on dynamic vertex input pipelines.
+  - Derive `layer_stride` for layered color/depth render targets with `array_pitch == 0` and multi-layer joined images to prevent zero-size swizzle crashes in Splatoon 2 (`texture_cache_stride_selftest`).
+  - Enforce native 1x internal resolution for Splatoon 2 (US/EU/JP) and Splatoon 3 without modifying the user's saved global resolution setting so ink coverage, turf points, and special gauge remain accurate.
+  - Keep occlusion query samples across command-buffer submits at High GPU accuracy (`CounterClose` instead of `CounterReset`).
+  - Backport 23 upstream Eden `video_core` / `shader_recompiler` fixes since 2026-10-24 (`#4512`, `#4528`, `#4546`, `#4551`, `#4558`, `#4565`, `#4591`, `#4635`, `#4639`, `#4654`, `#4701`, `#4736`, `#4759`, `#4807`, `#4820`, `#4839`, `#4843`, `#4858`, `#4859`, `#4861`, `#4862`, `#4893`, `#4904`) including `VK_EXT_depth_clip_enable`, async shader side-effect preservation (Vulkan shader cache v19), `WAIT_FOR_IDLE` memory barrier, `TextureCache::QueuePreemptiveDownload` / `ReinterpretImage` fixes, storage buffer base tracking stopping at `U1` truth values, occlusion query publication ordering, and `SynchronizeBuffer` GPU-modified range underflow protection.
+
 ## v0.3.26 — 2026-12-20
 
 - Fix real-firmware friend presence and Penne push delivery for Private Battles and joinable sessions (`openpak/prds#641`):
