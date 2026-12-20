@@ -3,6 +3,10 @@
 Only OpenPak's changes are listed; everything else is upstream Eden. `git log` stays the
 source of truth. Tags are `vX.Y.Z`; rc tags never build.
 
+## v0.4.1 — 2026-12-20
+
+- Remove unused `default_motion_panning_sensitivity` constant in `src/input_common/drivers/mouse.cpp` to fix Android NDK Clang `-Werror,-Wunused-const-variable`, shipping the complete 7-platform release (Linux x86_64/aarch64, Windows x86_64/arm64, macOS arm64, Android legacy/mainline) with all `v0.4.0` NVN HLE, load-time, HOME menu, and desktop mouse-to-stick/gyro changes (`openpak/prds#649`).
+
 ## v0.4.0 — 2026-12-20
 
 - Add cross-platform per-process NVN HLE interception (`src/core/nvn_hle.{h,cpp}`, `src/core/loader/nso.cpp`, `src/core/memory.{h,cpp}`, `src/core/arm/nce/patcher.{h,cpp}`) to track `CPU_NO_ACCESS` GPU-only memory pools and skip redundant host `mprotect` write-tracking page faults and CPU readback checks (enabled by default; disable with `HARBOR_NVN_HLE=0`, verbose logs with `HARBOR_NVN_HLE_LOG=1`; `openpak/prds#649`).

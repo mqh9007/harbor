@@ -20,7 +20,6 @@ namespace InputCommon {
 constexpr float default_panning_sensitivity = 0.0010f;
 constexpr float default_stick_sensitivity = 0.0006f;
 constexpr float default_deadzone_counterweight = 0.01f;
-constexpr float default_motion_panning_sensitivity = 2.5f;
 constexpr float default_motion_sensitivity = 0.416f;
 constexpr float default_gyro_rad_per_px = 0.00005f;
 constexpr float max_virtual_pitch_rad = 1.35f; // ~77 deg up/down
