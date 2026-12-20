@@ -40,6 +40,7 @@ constexpr std::array<u8, 271> CtrKeyIps{
 
 #include "core/file_sys/openpak_builtin_patches_d2r.inc"
 #include "core/file_sys/openpak_builtin_patches_pvz.inc"
+#include "core/file_sys/openpak_builtin_patches_mcd.inc"
 
 // The sanctioned game patches, all data-only. The CTR key swap is the same file the console setup
 // (openpak.nro) installs to /atmosphere/exefs_patches/openpak_ctr_key/.
@@ -65,7 +66,15 @@ constexpr std::array<u8, 271> CtrKeyIps{
 // entry's flags, exponent (65537) and every instruction stay as shipped. The same file ships to
 // consoles through the OpenPak Switch Patcher (/atmosphere/exefs_patches/openpak_pvz_ca/). The check
 // is the GOS 2015 modulus (256 bytes at 0x86E2FD8), update v1.0.4.
-constexpr std::array<Patch, 4> BuiltinPatches{{
+//
+// Minecraft Dungeons (01006C100EC08000), update v1.17.0.0, main build
+// 13F573E3017996E41E3018A128EA6944: the game verifies POST /entitlements/nintendo RS256 JWTs against
+// a 799-byte RSA-4096 public key PEM embedded in main's .rodata. The patch swaps only those 799 bytes
+// for OpenPak's RSA-4096 entitlements public key so claimed and Rewards cosmetics verify and equip;
+// every instruction stays as shipped. The same file ships to consoles through the OpenPak Switch
+// Patcher (/atmosphere/exefs_patches/openpak_mcd_key/). The check is the whole original 799-byte PEM
+// at header-included offset 0x633B993.
+constexpr std::array<Patch, 5> BuiltinPatches{{
     {"Crash Team Racing Nitro-Fueled v983040 Demonware key", "1C689518406930512C13DDF4217E7676",
      0x40B4E40, 294, "f474dda2e170d9700e329935e35ef7b3e9df9c1c", CtrKeyIps},
     {"Diablo II: Resurrected base game server trust", "4DE22400C997ED2373F0643E9FE9B079DB0E8D72",
@@ -74,6 +83,8 @@ constexpr std::array<Patch, 4> BuiltinPatches{{
      0x1D6549A, 13093, "f96672829b63410f50124a6b74c98d4093f4d09d", D2rTrustUpdateIps},
     {"Plants vs. Zombies: Battle for Neighborville v1.0.4 EA CA", "5AD255D6667B6EB5BDCF74B74BCD2602",
      0x86E2FD8, 256, "0b23d9b4aa2f507f406b128041b671eb558feef3", PvzCaIps},
+    {"Minecraft Dungeons v1.17.0.0 entitlements key", "13F573E3017996E41E3018A128EA6944",
+     0x633B993, 799, "29708fbcea644a78a948719b946e5abce8220c36", McdKeyIps},
 }};
 
 std::string_view TrimPadding(std::string_view hex) {

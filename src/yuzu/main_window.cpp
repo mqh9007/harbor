@@ -2219,11 +2219,9 @@ bool MainWindow::LoadROM(const QString& filename, Service::AM::FrontendAppletPar
     if (!QtCommon::Content::CheckGameFirmware(params.program_id))
         return false;
 
-    // Harbor console mode: OpenPak is connected before the console boots (normally done already
-    // while the library was scanned; the call returns the first result).
-    if (harbor_console) {
-        OpenPak::BootConnection::Run(Common::FS::GetEdenPath(Common::FS::EdenPath::EdenDir));
-    }
+    // Connect OpenPak before System::Load so built-in NSO patches (OpenPakBuiltinPatches)
+    // see OpenPak::Network::Enabled() == true on both console boots and direct game launches.
+    OpenPak::BootConnection::Run(Common::FS::GetEdenPath(Common::FS::EdenPath::EdenDir));
 
     /** Exec */
     const Core::SystemResultStatus result{
