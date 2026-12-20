@@ -1,6 +1,6 @@
 # Performance, NVN HLE, and Desktop Mouse Camera
 
-Summary of the runtime performance optimizations, HOME menu fixes, and desktop mouse-camera support merged in Harbor `v0.3.30` (`openpak/prds#649`).
+Summary of the runtime performance optimizations, HOME menu fixes, and desktop mouse-camera support merged in Harbor `v0.4.0` (`openpak/prds#649`).
 
 ## NVN HLE Memory Pool Interception
 

@@ -3,6 +3,20 @@
 Only OpenPak's changes are listed; everything else is upstream Eden. `git log` stays the
 source of truth. Tags are `vX.Y.Z`; rc tags never build.
 
+## v0.4.0 — 2026-12-20
+
+- Add cross-platform per-process NVN HLE interception (`src/core/nvn_hle.{h,cpp}`, `src/core/loader/nso.cpp`, `src/core/memory.{h,cpp}`, `src/core/arm/nce/patcher.{h,cpp}`) to track `CPU_NO_ACCESS` GPU-only memory pools and skip redundant host `mprotect` write-tracking page faults and CPU readback checks (enabled by default; disable with `HARBOR_NVN_HLE=0`, verbose logs with `HARBOR_NVN_HLE_LOG=1`; `openpak/prds#649`).
+- Improve load times and runtime throughput across platforms:
+  - Reuse `thread_local ShaderPools` in Vulkan pipeline cache builds, avoid blocking startup on `SerializeVulkanPipelineCache`, and throttle UI progress callbacks outside the cache lock (`src/video_core/renderer_vulkan/vk_pipeline_cache.cpp`).
+  - Use a 512 KiB buffered stream and pre-reserved hash maps for shader environment deserialization (`src/video_core/shader_environment.cpp`).
+  - Use lock-free POSIX `pread()` (`IOFile::ReadAt`) for concurrent read-only VFS reads on Linux/macOS/Android and a per-file `io_mutex` on Windows (`src/common/fs/file.{h,cpp}`, `src/core/file_sys/vfs/vfs_real.{h,cpp}`).
+  - Defer OpenSSL IV setup per direction in `AESCipher` (`src/core/crypto/aes_util.cpp`), combine `UpdatePagesCachedCountNoLock` updates into a single atomic `fetch_add` (`src/core/device_memory_manager.inc`), cache NSP/XCI desktop list metadata and skip desktop list population on direct `-g` launches (`src/qt_common/game_list/worker.cpp`, `src/yuzu/main_window.cpp`), and fix SDL3 `SDL_AppInit`/`SDL_AppEvent` lifecycle in `yuzu_cmd` (`src/yuzu_cmd/yuzu.cpp`).
+- Fix HOME menu (`qlaunch`) stutter and per-title overrides:
+  - Cache NACP, language entries, raw icons, and sanitized 174x174 JPEG icons in `IReadOnlyApplicationControlDataInterface` so opening and scrolling **All Software** avoids repeated `PatchRomFS` + JPEG decode/resize/re-encode passes.
+  - Re-apply `Settings::UpdateRescalingInfo(program_id)` and `GameSettings::LoadOverrides(program_id, ...)` in `Core::System::NotifyApplicationChanged` when launching titles from HOME so Splatoon 2/3's 1x native resolution lock and per-title GPU overrides take effect.
+- Add desktop Mouse → Right Stick & SixAxis Gyro camera panning (`Ctrl+F9` to engage while playing, `Esc` / `Ctrl+F9` / focus loss to release; native Wayland `zwp_pointer_constraints_v1` `ONESHOT` + `zwp_relative_pointer_manager_v1` via `src/yuzu/wayland_pointer_lock.{h,cpp}`, X11/Windows cursor centering, and automatic Player 1 / Handheld stick + physically consistent pitch/yaw/gravity gyro bridges in `EmulatedController` and `Mouse`).
+- Add `InitialDataMac` master-key generation fallback (`1..20`) and mismatch diagnostics (`title_id`, `stream_key_gen`, `aad_zero`) in `TransferManager::OpenImporter` (`src/core/hle/service/filesystem/fsp/save_transfer/transfer_service.cpp`).
+
 ## v0.3.29 — 2026-12-20
 
 - Add built-in `S3PrivateXpIps` ExeFS patch (`src/core/file_sys/openpak_builtin_patches.cpp`, `openpak_builtin_patches_s3_pbxp.inc`) for Splatoon 3 (`0100C2500FC20000`, `v12.0.1`, build `90550D9101B015325E1A1C2D4195ADB462422D52`) matching `openpak/switch-patcher`'s `openpak_s3_private_xp` so 2–8 player Private Battles award normal XP, Cash, Weapon Licenses, Gear EXP, Catalog, and Weapon Freshness when OpenPak is enabled (`openpak/prds#624`).
