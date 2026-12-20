@@ -41,6 +41,7 @@ constexpr std::array<u8, 271> CtrKeyIps{
 #include "core/file_sys/openpak_builtin_patches_d2r.inc"
 #include "core/file_sys/openpak_builtin_patches_pvz.inc"
 #include "core/file_sys/openpak_builtin_patches_mcd.inc"
+#include "core/file_sys/openpak_builtin_patches_s3_pbxp.inc"
 
 // The sanctioned game patches, all data-only. The CTR key swap is the same file the console setup
 // (openpak.nro) installs to /atmosphere/exefs_patches/openpak_ctr_key/.
@@ -74,7 +75,17 @@ constexpr std::array<u8, 271> CtrKeyIps{
 // every instruction stays as shipped. The same file ships to consoles through the OpenPak Switch
 // Patcher (/atmosphere/exefs_patches/openpak_mcd_key/). The check is the whole original 799-byte PEM
 // at header-included offset 0x633B993.
-constexpr std::array<Patch, 5> BuiltinPatches{{
+//
+// Splatoon 3 (0100C2500FC20000), update v12.0.1, main build
+// 90550D9101B015325E1A1C2D4195ADB462422D52: NOPs the six Private Battle (GameMode 5) reward-skip
+// branches (calcBattleExp 0x351ED00, calcVersusRewards 0x3520044, VersusReward save 0x34BEB74,
+// 0x34BEC34, 0x34BECAC, 0x34BF0B4 header-included) so 2-8 player Private Battles award normal
+// XP/Cash/Gear/Catalog progression while Anarchy/X/Fest stats and spectators stay untouched.
+// The same file ships to consoles through the OpenPak Switch Patcher
+// (/atmosphere/exefs_patches/openpak_s3_private_xp/) and can be switched off server-side via
+// NPLN_S3_PRIVATE_XP=false or retired by removing this entry. The check is the 16 original bytes
+// spanning the Private Battle check at header-included offset 0x351ECF8.
+constexpr std::array<Patch, 6> BuiltinPatches{{
     {"Crash Team Racing Nitro-Fueled v983040 Demonware key", "1C689518406930512C13DDF4217E7676",
      0x40B4E40, 294, "f474dda2e170d9700e329935e35ef7b3e9df9c1c", CtrKeyIps},
     {"Diablo II: Resurrected base game server trust", "4DE22400C997ED2373F0643E9FE9B079DB0E8D72",
@@ -85,6 +96,8 @@ constexpr std::array<Patch, 5> BuiltinPatches{{
      0x86E2FD8, 256, "0b23d9b4aa2f507f406b128041b671eb558feef3", PvzCaIps},
     {"Minecraft Dungeons v1.17.0.0 entitlements key", "13F573E3017996E41E3018A128EA6944",
      0x633B993, 799, "29708fbcea644a78a948719b946e5abce8220c36", McdKeyIps},
+    {"Splatoon 3 v12.0.1 Private Battle XP", "90550D9101B015325E1A1C2D4195ADB462422D52",
+     0x351ECF8, 16, "269f033ad7452d3a97264bb581e715f3510bb8c5", S3PrivateXpIps},
 }};
 
 std::string_view TrimPadding(std::string_view hex) {
