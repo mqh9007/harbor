@@ -29,6 +29,7 @@
 #include "core/openpak/bcat_key_patch.h"
 #include "core/openpak/guest_client.h"
 #include "core/openpak/real_firmware.h"
+#include "core/openpak/session.h"
 #include "hid_core/hid_types.h"
 #include "core/hle/service/am/process_creation.h"
 #include "common/harbor_crash.h"
@@ -288,6 +289,7 @@ void AppletManager::RequestExit() {
 }
 
 void AppletManager::ReleaseFirmwarePrograms() {
+    OpenPak::Session::SetRealFirmwarePresenceActive(false);
     std::vector<std::unique_ptr<Process>> programs;
     {
         std::scoped_lock lk{m_lock};
@@ -438,10 +440,14 @@ void AppletManager::SetWindowSystem(WindowSystem* window_system) {
                      program_id, GetInteger(process->GetHandle()->GetEntryPoint()));
             m_real_firmware.push_back(std::move(process));
         }
+        if (OpenPak::RealFirmware::Hosts(m_system, "friend:u")) {
+            OpenPak::Session::SetRealFirmwarePresenceActive(true);
+        }
         // What the am program tells the firmware's own modules once they are up.
         std::thread{[this] {
             OpenPak::GuestClient::NotifyOperationMode(m_system);
             OpenPak::GuestClient::PublishDigitalTwin(m_system);
+            OpenPak::GuestClient::LinkPenneAccounts(m_system);
             OpenPak::GuestClient::SetNewsPassphrase(m_system);
             OpenPak::GuestClient::SubscribeDefaultNews(m_system);
         }}.detach();

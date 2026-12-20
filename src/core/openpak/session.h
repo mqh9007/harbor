@@ -114,6 +114,8 @@ std::string IdToken(const std::string& uid);
 /// has no sign-in.
 std::string AccessToken(const std::string& uid);
 std::uint64_t NetworkServiceAccountId(const std::string& uid);
+/// The device account id (16 hex digits parsed to u64), or 0 when `uid` has none yet.
+std::uint64_t DeviceAccountId(const std::string& uid);
 std::string UserId(const std::string& uid); ///< The BAAS user id as 16 hex digits.
 std::string Nickname(const std::string& uid);
 std::string FriendCode(const std::string& uid);
@@ -179,6 +181,9 @@ void StartHeartbeat(std::function<std::string()> current_title_id);
 /// The application that runs now and its NACP presence group id, or (0, 0) when nothing runs.
 /// Published off the caller's thread.
 void SetRunningApplication(std::uint64_t application_id, std::uint64_t presence_group_id);
+
+/// Yield host-side presence PATCHes while the firmware's own friends program owns presence.
+void SetRealFirmwarePresenceActive(bool active);
 
 /// Whether the heartbeat runs and has a signed-in active user.
 bool Beating();

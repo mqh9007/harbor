@@ -7,8 +7,12 @@
 #pragma once
 
 #include <array>
+#include <functional>
+#include <mutex>
 #include <optional>
 #include <span>
+#include <utility>
+#include <vector>
 
 #include "common/common_funcs.h"
 #include "common/common_types.h"
@@ -115,6 +119,9 @@ public:
     /// IManagerForApplication for it).
     void OpenUserForApplication(Common::UUID uuid);
     void CloseUserForApplication(Common::UUID uuid);
+    /// Listeners notified when the set of open users changes (acc:e:u1 GetUserStateChangeNotifier).
+    u64 RegisterUserStateChangeCallback(std::function<void()> callback);
+    void UnregisterUserStateChangeCallback(u64 token);
     UserIDArray GetOpenUsers() const;
     UserIDArray GetAllUsers() const;
     Common::UUID GetLastOpenedUser() const;
@@ -151,10 +158,14 @@ private:
     bool home_session{};
 
     bool IsUserOpen(const ProfileInfo& profile) const;
+    void NotifyUserStateChanged();
     std::array<ProfileInfo, MAX_USERS> profiles{};
     std::array<ProfileInfo, MAX_USERS> stored_opened_profiles{};
     std::size_t user_count{};
     Common::UUID last_opened_user{};
+    mutable std::mutex state_change_mutex;
+    u64 next_state_change_token{1};
+    std::vector<std::pair<u64, std::function<void()>>> state_change_callbacks;
 };
 
 }; // namespace Service::Account

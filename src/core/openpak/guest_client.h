@@ -35,6 +35,11 @@ Result Call(Core::System& system, const std::string& service, u32 command,
 /// open its push connection before it holds all three.
 void PublishDigitalTwin(Core::System& system);
 
+/// What the account module tells the firmware's npns for each linked profile: bind its local
+/// profile Uid to its BAAS id_token (npns:s 35 LinkNsaId / 37 RelinkNsaId) so nx-penne can
+/// address push notifications (presence_updated, friend requests, invitations) to that Uid.
+void LinkPenneAccounts(Core::System& system);
+
 /// What the starter did at the console's initial setup: hand News the passphrase it derives its
 /// content key from (news:a SetPassphrase for qlaunch, string read from the installed starter).
 /// Without it the news module decodes no catalog and fetches no channel.

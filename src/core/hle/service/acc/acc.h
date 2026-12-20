@@ -57,7 +57,8 @@ public:
         void ListOpenContextStoredUsers(HLERequestContext& ctx);
         void StoreSaveDataThumbnailApplication(HLERequestContext& ctx);
         void GetBaasAccountManagerForSystemService(HLERequestContext& ctx);
-    void GetNotifier(HLERequestContext& ctx); // [OpenPak] the account change notifiers
+        void GetNotifier(HLERequestContext& ctx); // [OpenPak] the account change notifiers
+        void GetUserStateChangeNotifier(HLERequestContext& ctx);
         // [OpenPak] acc:aa as the firmware's own friends program uses it: the user's id token.
         void AaEnsureCacheAsync(HLERequestContext& ctx);
         void AaLoadCache(HLERequestContext& ctx);

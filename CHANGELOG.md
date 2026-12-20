@@ -5,6 +5,11 @@ source of truth. Tags are `vX.Y.Z`; rc tags never build.
 
 ## Unreleased
 
+- Fix real-firmware friend presence and Penne push delivery for Private Battles and joinable sessions (`openpak/prds#641`):
+  - Implement `arp:r` cmd 5 (`ListApplicationInstanceId`) in `src/core/hle/service/glue/arp.{h,cpp}` returning live registered application process IDs so real firmware `friends` (`010000000000000E`) detects the running game and publishes `PLAYING` (state 2) with its full `appField` instead of `INACTIVE`.
+  - Wire `acc:e:u1` / `acc:e:u2` cmd 101 (`GetUserStateChangeNotifier`) in `src/core/hle/service/acc/{acc,profile_manager}.{h,cpp}` to a live callback-backed `INotifier` that signals on open-user changes (and immediately when a profile is already open in direct-boot sessions).
+  - Return the OpenPak device account ID from `acc` `AaGetDeviceAccountId` and yield host-side `OpenPak::Session` REST presence PATCHes while real firmware `friends` owns presence (`src/core/openpak/session.{h,cpp}`, `src/core/hle/service/am/applet_manager.cpp`).
+  - Link signed-in profiles with real firmware `npns` (`npns:s` cmd 35 `LinkNsaId` / cmd 37 `RelinkNsaId`) in `OpenPak::GuestClient::LinkPenneAccounts` so `nx-penne` maps the console account Uid and delivers addressed `presence_updated` and friend notifications to Harbor.
 - Implement `sfdnsres` `GetNameInfoRequest` (cmd 7) and `GetNameInfoRequestWithOptions` (cmd 13) in `src/core/hle/service/sockets/sfdnsres.{h,cpp}` matching the Switch SDK IPC layouts, preventing PlayFab Party / Unreal Engine `getnameinfo()` calls from failing with an unimplemented service command error when joining online sessions (e.g., Grounded).
 
 ## v0.3.25 — 2026-12-18

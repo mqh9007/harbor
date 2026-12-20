@@ -202,6 +202,8 @@ struct State {
 
     /// Whether the host names the running title itself (SetRunningApplication).
     std::atomic<bool> host_sets_application{false};
+    /// True while the firmware's own friends program owns presence publishing.
+    std::atomic<bool> real_firmware_presence_active{false};
 
     /// Stop and join, never detach: a joinable std::thread destroyed at exit is an abort, and a
     /// detached one would read this object after it is gone.
@@ -1176,6 +1178,9 @@ bool SendPresence(State& state, const std::string& body) {
 /// Publish the presence, if it is not the one already published; `force` is the republish on
 /// reconnect and the leased beat's.
 void PublishPresence(State& state, bool force) {
+    if (state.real_firmware_presence_active.load()) {
+        return;
+    }
     std::lock_guard gate{state.presence_mutex};
 
     const std::string body = PresenceBody();
@@ -1717,6 +1722,17 @@ std::string Country(const std::string& uid) {
 
 std::string ThumbnailUrl(const std::string& uid) {
     return Read<std::string>(uid, [](const Identity& i) { return i.thumbnail_url; });
+}
+
+std::uint64_t DeviceAccountId(const std::string& uid) {
+    const std::string hex =
+        Read<std::string>(uid, [](const Identity& i) { return i.device_id; });
+    if (hex.empty()) {
+        return 0;
+    }
+    char* end = nullptr;
+    const std::uint64_t id = std::strtoull(hex.c_str(), &end, 16);
+    return end != hex.c_str() && *end == '\0' ? id : 0;
 }
 
 namespace {
@@ -2321,6 +2337,15 @@ void SetRunningApplication(std::uint64_t application_id, std::uint64_t presence_
         state.presence_dirty = true;
     }
     state.heartbeat_wake.notify_all();
+}
+
+void SetRealFirmwarePresenceActive(bool active) {
+    State& state = Get();
+    const bool prev = state.real_firmware_presence_active.exchange(active);
+    if (prev && !active) {
+        std::lock_guard gate{state.presence_mutex};
+        state.published_presence.clear();
+    }
 }
 
 

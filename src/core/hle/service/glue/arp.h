@@ -23,6 +23,7 @@ private:
 
     void GetApplicationInstanceId(HLERequestContext& ctx);
     void GetApplicationProcessProperty(HLERequestContext& ctx);
+    void ListApplicationInstanceId(HLERequestContext& ctx);
 
     u8 firmware_major{};
     const ARPManager& manager;

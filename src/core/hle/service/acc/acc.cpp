@@ -778,8 +778,10 @@ public:
 
 class INotifier final : public ServiceFramework<INotifier> {
 public:
-    explicit INotifier(Core::System& system_, Common::UUID)
-        : ServiceFramework{system_, "INotifier"}, service_context{system_, "INotifier"} {
+    explicit INotifier(Core::System& system_, Common::UUID,
+                       std::shared_ptr<ProfileManager> state_change_profiles_ = nullptr)
+        : ServiceFramework{system_, "INotifier"}, service_context{system_, "INotifier"},
+          state_change_profiles{std::move(state_change_profiles_)} {
         // clang-format off
         static const FunctionInfo functions[] = {
             {0, &INotifier::GetSystemEvent, "GetSystemEvent"},
@@ -788,15 +790,28 @@ public:
 
         RegisterHandlers(functions);
         event = service_context.CreateEvent("INotifier:Event");
+        if (state_change_profiles) {
+            state_change_token = state_change_profiles->RegisterUserStateChangeCallback([this] {
+                if (event != nullptr && system.IsPoweredOn()) {
+                    event->Signal(system.Kernel());
+                }
+            });
+            // Direct-boot sessions open the active profile before the firmware's friends module
+            // obtains this notifier; signal once so it picks up the running application right away.
+            if (state_change_profiles->GetOpenUserCount() > 0) {
+                event->Signal(system.Kernel());
+            }
+        }
     }
 
     ~INotifier() override {
+        if (state_change_profiles && state_change_token != 0) {
+            state_change_profiles->UnregisterUserStateChangeCallback(state_change_token);
+        }
         service_context.CloseEvent(event);
     }
 
 private:
-    // [OpenPak] Never signalled: the firmware's own friends program waits on these (user
-    // registration, state change, profile update) and Harbor's account changes do not raise them.
     void GetSystemEvent(HLERequestContext& ctx) {
         IPC::ResponseBuilder rb{ctx, 2, 1};
         rb.Push(ResultSuccess);
@@ -805,6 +820,8 @@ private:
 
     KernelHelpers::ServiceContext service_context;
     Kernel::KEvent* event{};
+    std::shared_ptr<ProfileManager> state_change_profiles;
+    u64 state_change_token{};
 };
 
 class IProfileCommon : public ServiceFramework<IProfileCommon> {
@@ -1966,9 +1983,15 @@ void Module::Interface::AaGetDeviceAccountId(HLERequestContext& ctx) {
     IPC::RequestParser rp{ctx};
     const auto uid = rp.PopRaw<Common::UUID>();
     LOG_DEBUG(Service_ACC, "called");
+    u64 device_id = OpenPak::Session::Enabled()
+                        ? OpenPak::Session::DeviceAccountId(OpenPakAccount::UidString(uid))
+                        : 0;
+    if (device_id == 0) {
+        device_id = NetworkServiceAccountIdOf(uid);
+    }
     IPC::ResponseBuilder rb{ctx, 4};
     rb.Push(ResultSuccess);
-    rb.Push(NetworkServiceAccountIdOf(uid));
+    rb.Push(device_id);
 }
 
 void Module::Interface::GetNotifier(HLERequestContext& ctx) {
@@ -1976,6 +1999,13 @@ void Module::Interface::GetNotifier(HLERequestContext& ctx) {
     IPC::ResponseBuilder rb{ctx, 2, 0, 1};
     rb.Push(ResultSuccess);
     rb.PushIpcInterface<INotifier>(ctx, system, Common::UUID{});
+}
+
+void Module::Interface::GetUserStateChangeNotifier(HLERequestContext& ctx) {
+    LOG_DEBUG(Service_ACC, "called");
+    IPC::ResponseBuilder rb{ctx, 2, 0, 1};
+    rb.Push(ResultSuccess);
+    rb.PushIpcInterface<INotifier>(ctx, system, Common::UUID{}, profile_manager);
 }
 
 void Module::Interface::GetBaasAccountManagerForSystemService(HLERequestContext& ctx) {
@@ -2694,7 +2724,7 @@ public:
             {51, &ACC_E_U1::TrySelectUserWithoutInteractionDeprecated, "TrySelectUserWithoutInteractionDeprecated"},
             {99, nullptr, "DebugActivateOpenContextRetention"},
             {100, &ACC_E_U1::GetNotifier, "GetUserRegistrationNotifier"},
-            {101, &ACC_E_U1::GetNotifier, "GetUserStateChangeNotifier"},
+            {101, &ACC_E_U1::GetUserStateChangeNotifier, "GetUserStateChangeNotifier"},
             {102, &ACC_E_U1::GetBaasAccountManagerForSystemService, "GetBaasAccountManagerForSystemService"},
             {103, &ACC_E_U1::GetNotifier, "GetBaasUserAvailabilityChangeNotifier"},
             {104, &ACC_E_U1::GetNotifier, "GetProfileUpdateNotifier"},
@@ -2738,7 +2768,7 @@ public:
             {51, &ACC_E_U2::TrySelectUserWithoutInteractionDeprecated, "TrySelectUserWithoutInteractionDeprecated"},
             {99, nullptr, "DebugActivateOpenContextRetention"},
             {100, &ACC_E_U2::GetNotifier, "GetUserRegistrationNotifier"},
-            {101, &ACC_E_U2::GetNotifier, "GetUserStateChangeNotifier"},
+            {101, &ACC_E_U2::GetUserStateChangeNotifier, "GetUserStateChangeNotifier"},
             {102, &ACC_E_U2::GetBaasAccountManagerForSystemService, "GetBaasAccountManagerForSystemService"},
             {103, &ACC_E_U2::GetNotifier, "GetBaasUserAvailabilityChangeNotifier"},
             {104, &ACC_E_U2::GetNotifier, "GetProfileUpdateNotifier"},

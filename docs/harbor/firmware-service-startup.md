@@ -119,6 +119,28 @@ and after the network operation, confirms the linked account ID, parses users/me
 requires a usable birthday, and updates the names and profile fields consumed by
 136. It does not overwrite cache contents on malformed or failed responses.
 
+## Real-firmware friends presence and Penne account linking
+
+Real firmware `friends` (`010000000000000E`) tracks the running application by
+waiting on `acc:e:u1` command 101 (`GetUserStateChangeNotifier`), listing open
+users, and enumerating live application instance IDs via `arp:r` command 5
+(`ListApplicationInstanceId`) before querying launch/control properties.
+Without `arp:r` command 5 and a live user-state-change notifier, `friends` kept
+its internal running flag cleared and downgraded `UpdateUserPresence` declarations
+(such as Splatoon 2 Private Battle `appField` announcements) from `PLAYING` to
+`INACTIVE`. Harbor now implements `arp:r` command 5, signals the `acc:e:u1` /
+`acc:e:u2` user-state-change notifier on open-user changes (and immediately when
+an active profile is already open in direct-boot sessions), returns the OpenPak
+device account ID from `AaGetDeviceAccountId`, and yields host-side REST presence
+updates while real firmware `friends` is running.
+
+Because Harbor serves `acc` in HLE rather than running firmware `account`, real
+firmware `npns` (`010000000000002F`) never received `npns:s` command 35
+(`LinkNsaId`) / command 37 (`RelinkNsaId`), leaving `nx-penne` without a
+console-account Uid mapping for push notifications. `GuestClient::LinkPenneAccounts`
+now binds each signed-in profile's 16-byte Uid and BAAS `id_token` on `npns:s`
+after `PublishDigitalTwin`.
+
 OAuth credentials from successful future linkage/setup flows are retained only
 in the existing secret store, scoped by firmware user. No credential or users/me
 response is logged. An older link without a retained credential, an expired

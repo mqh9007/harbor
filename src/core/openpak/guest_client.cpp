@@ -18,8 +18,10 @@
 #include "core/loader/nso.h"
 #include "core/harbor_calibration/calibration.h"
 #include "core/hle/kernel/k_page_table_base.h"
+#include "core/hle/service/acc/profile_manager.h"
 #include "core/hle/service/filesystem/filesystem.h"
 #include "core/hle/service/set/system_settings_server.h"
+#include "core/openpak/session.h"
 #include "hid_core/frontend/emulated_controller.h"
 #include "hid_core/hid_core.h"
 #include "hid_core/hid_types.h"
@@ -447,6 +449,57 @@ void PublishDigitalTwin(Core::System& system) {
         const std::string body = document->dump();
         const Result result = Call(system, "npns:s", 50, {}, Buffers{name, std::span<const u8>{reinterpret_cast<const u8*>(body.data()), body.size()}});
         LOG_INFO(Service, "digital twin: {} ({} bytes) -> {:#x}", name, body.size(), result.raw);
+    }
+}
+
+void LinkPenneAccounts(Core::System& system) {
+    using namespace std::chrono_literals;
+    if (!RealFirmware::ProgramHosting(system, "npns:s") || !OpenPak::Session::Enabled()) {
+        return;
+    }
+    for (int i = 0; i < 300 && system.IsPoweredOn() && !system.ServiceManager().HasService("npns:s"); ++i) {
+        std::this_thread::sleep_for(200ms);
+    }
+    if (!system.IsPoweredOn()) {
+        return;
+    }
+
+    const auto users = system.GetProfileManager().GetAllUsers();
+    for (const Common::UUID& uid : users) {
+        if (!system.IsPoweredOn()) {
+            return;
+        }
+        if (uid.IsInvalid()) {
+            continue;
+        }
+        const std::string uid_str = uid.RawString();
+        if (!OpenPak::Session::Ensure(uid_str) || !OpenPak::Session::Linked(uid_str)) {
+            continue;
+        }
+        const std::string token = OpenPak::Session::IdToken(uid_str);
+        if (token.empty() || token.size() >= 0xC00) {
+            continue;
+        }
+        const std::string with_nul = token + '\0';
+        std::array<u64, 2> args{};
+        std::memcpy(args.data(), uid.uuid.data(), sizeof(args));
+        const Buffers buffers{
+            {},
+            std::span<const u8>{reinterpret_cast<const u8*>(with_nul.data()), with_nul.size()},
+        };
+
+        Result result = ResultUnknown;
+        for (int attempt = 0; attempt < 5 && system.IsPoweredOn(); ++attempt) {
+            result = Call(system, "npns:s", 35, args, buffers); // LinkNsaId
+            if (result.IsError()) {
+                result = Call(system, "npns:s", 37, args, buffers); // RelinkNsaId
+            }
+            if (result.IsSuccess()) {
+                break;
+            }
+            std::this_thread::sleep_for(3s);
+        }
+        LOG_INFO(Service, "penne: link account -> {:#x}", result.raw);
     }
 }
 
