@@ -3,6 +3,10 @@
 Only OpenPak's changes are listed; everything else is upstream Eden. `git log` stays the
 source of truth. Tags are `vX.Y.Z`; rc tags never build.
 
+## v0.3.28 — 2026-12-20
+
+- Fix macOS ARM64 build against newer Vulkan headers where `VkMetalSurfaceCreateInfoEXT::pLayer` is non-const `CAMetalLayer*` (`src/video_core/vulkan_common/vulkan_surface.cpp`), shipping the full multi-platform release (Linux x86_64/aarch64, Windows x86_64/arm64, macOS arm64, Android legacy/mainline) including the `v0.3.27` Splatoon 2/3 graphical fixes.
+
 ## v0.3.27 — 2026-12-20
 
 - Fix Splatoon 2 and Splatoon 3 graphical corruption and backport post-2026-10-24 upstream Eden and downstream Switch emulator graphics/sync fixes (`openpak/prds#644`):
