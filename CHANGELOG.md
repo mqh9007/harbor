@@ -3,6 +3,10 @@
 Only OpenPak's changes are listed; everything else is upstream Eden. `git log` stays the
 source of truth. Tags are `vX.Y.Z`; rc tags never build.
 
+## Unreleased
+
+- Implement `ISslConnection::Poll` (`ssl` cmd 14) in `src/core/hle/service/ssl/ssl.cpp` using `SSLConnectionBackend::Pending()` and `Network::Poll()` with bounded wait so libHttpClient WebSocket clients (e.g., Minecraft Legends NetherNet signaling) observe TLS read/write readiness instead of spinning on a stubbed zero-event response (`openpak/prds#648`).
+
 ## v0.3.28 — 2026-12-20
 
 - Fix macOS ARM64 build against newer Vulkan headers where `VkMetalSurfaceCreateInfoEXT::pLayer` is non-const `CAMetalLayer*` (`src/video_core/vulkan_common/vulkan_surface.cpp`), shipping the full multi-platform release (Linux x86_64/aarch64, Windows x86_64/arm64, macOS arm64, Android legacy/mainline) including the `v0.3.27` Splatoon 2/3 graphical fixes.

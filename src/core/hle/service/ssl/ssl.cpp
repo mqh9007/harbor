@@ -4,8 +4,10 @@
 // SPDX-FileCopyrightText: Copyright 2018 yuzu Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <algorithm>
 #include <array>
 #include <cstring>
+#include <vector>
 
 #include "common/string_util.h"
 
@@ -42,6 +44,11 @@ enum class IoMode : u32 {
     Blocking = 1,
     NonBlocking = 2,
 };
+
+// This is nn::ssl::Connection::PollEvent
+constexpr u32 PollEventRead = 1U << 0;
+constexpr u32 PollEventWrite = 1U << 1;
+constexpr u32 PollEventExcept = 1U << 2;
 
 // This is nn::ssl::sf::OptionType
 enum class OptionType : u32 {
@@ -342,9 +349,63 @@ private:
         return res;
     }
 
+    // libHttpClient websockets (e.g. Minecraft Legends NetherNet signaling) call Poll in a tight
+    // loop for read/write readiness: no per-call log, and cap blocking wait so the shared ssl HLE
+    // thread never stalls other HTTPS requests.
     Result Poll(u32 in_pollevent, u32 timer, Out<u32> out_pollevent) {
-        LOG_WARNING(Service_SSL, "(STUBBED) called, no events reported");
         *out_pollevent = 0;
+        R_UNLESS(socket && socket->IsOpened(), ResultNoSocket);
+
+        u32 ready = 0;
+        if (did_handshake && (in_pollevent & PollEventRead) != 0 && backend->Pending() > 0) {
+            ready |= PollEventRead;
+        }
+
+        Network::PollEvents want{};
+        if ((in_pollevent & PollEventRead) != 0) {
+            want |= Network::PollEvents::In;
+        }
+        if ((in_pollevent & PollEventWrite) != 0) {
+            want |= Network::PollEvents::Out;
+        }
+        if ((in_pollevent & PollEventExcept) != 0) {
+            want |= Network::PollEvents::Pri;
+        }
+
+        if (want != Network::PollEvents{} || ready == 0) {
+            const s32 wait_ms = ready != 0 ? 0 : static_cast<s32>(std::min<u32>(timer, 20U));
+            std::vector<Network::PollFD> poll_fds{{socket.get(), want, Network::PollEvents{}}};
+            const auto [res, poll_err] = Network::Poll(poll_fds, wait_ms);
+            if (res > 0) {
+                const auto revents = poll_fds[0].revents;
+                if ((in_pollevent & PollEventRead) != 0 &&
+                    (True(revents & Network::PollEvents::In) ||
+                     True(revents & Network::PollEvents::RdNorm) ||
+                     True(revents & Network::PollEvents::Hup) ||
+                     True(revents & Network::PollEvents::Err))) {
+                    ready |= PollEventRead;
+                }
+                if ((in_pollevent & PollEventWrite) != 0 &&
+                    (True(revents & Network::PollEvents::Out) ||
+                     True(revents & Network::PollEvents::Hup) ||
+                     True(revents & Network::PollEvents::Err))) {
+                    ready |= PollEventWrite;
+                }
+                if ((in_pollevent & PollEventExcept) != 0 &&
+                    (True(revents & Network::PollEvents::Pri) ||
+                     True(revents & Network::PollEvents::Err) ||
+                     True(revents & Network::PollEvents::Hup) ||
+                     True(revents & Network::PollEvents::Nval))) {
+                    ready |= PollEventExcept;
+                }
+            } else if (res < 0 && poll_err != Network::Errno::SUCCESS) {
+                if ((in_pollevent & PollEventExcept) != 0) {
+                    ready |= PollEventExcept;
+                }
+            }
+        }
+
+        *out_pollevent = ready;
         R_SUCCEED();
     }
 
