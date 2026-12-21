@@ -90,7 +90,7 @@ constexpr std::array<Patch, 6> BuiltinPatches{{
      0x40B4E40, 294, "f474dda2e170d9700e329935e35ef7b3e9df9c1c", CtrKeyIps},
     {"Diablo II: Resurrected base game server trust", "4DE22400C997ED2373F0643E9FE9B079DB0E8D72",
      0x1B00133, 4741, "a334bc27d793ded1055b398d05f1d33daa2160f0", D2rTrustBaseIps},
-    {"Diablo II: Resurrected v1.0.34 game server trust", "DB0507F36B84200AC05F75D76ED5026F903E6C9",
+    {"Diablo II: Resurrected v1.0.34 game server trust", "DB0507F36B84200AC05F75D76ED5026F903E6C90",
      0x1D6549A, 13093, "f96672829b63410f50124a6b74c98d4093f4d09d", D2rTrustUpdateIps},
     {"Plants vs. Zombies: Battle for Neighborville v1.0.4 EA CA", "5AD255D6667B6EB5BDCF74B74BCD2602",
      0x86E2FD8, 256, "0b23d9b4aa2f507f406b128041b671eb558feef3", PvzCaIps},
