@@ -1674,6 +1674,11 @@ void MenuActivity::TouchPane(brls::Box* pane) {
 void MenuActivity::HarborPane(brls::Box* pane) {
     pane->addView(Row("setup", "Set up again", "", [this] { Close([this] { host.SetupAgain(); }); }, true, true));
     pane->addView(Note("The setup runs again on the saved choices: keys, firmware, folders and drivers."));
+    if (!host.IsAndroid()) {
+        pane->addView(Row("stream:community", "Stream to Community App…", "", [this] {
+            Close([this] { host.ConsoleAction("stream"); });
+        }, true, true));
+    }
     pane->addView(Heading("This console"));
     if (OpenPak::Session::DeviceIdInUse()) {
         pane->addView(Note("Another console is using this console's identity, so OpenPak refused this "

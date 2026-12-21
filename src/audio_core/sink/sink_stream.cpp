@@ -23,6 +23,7 @@
 #include "common/settings.h"
 #include "core/core.h"
 #include "core/core_timing.h"
+#include "core/stream/lan_streamer.h"
 #include "common/harbor_crash.h"
 
 namespace AudioCore::Sink {
@@ -284,6 +285,12 @@ void SinkStream::ProcessAudioOutAndRender(std::span<s16> output_buffer, std::siz
 
     std::memcpy(last_frame.data(), &output_buffer[(frames_written - 1) * frame_size], frame_size_bytes);
     last_callback_had_data = actual_frames_written == num_frames;
+
+    auto& lan_streamer = system.GetLanStreamer();
+    if (lan_streamer.ShouldCaptureAudio() && num_frames > 0) {
+        lan_streamer.SubmitAudioSamples(output_buffer.first(num_frames * num_channels),
+                                        TargetSampleRate, static_cast<u32>(num_channels));
+    }
 
     {
         std::scoped_lock lk{sample_count_lock};

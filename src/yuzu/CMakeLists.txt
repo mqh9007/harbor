@@ -166,6 +166,8 @@ add_executable(yuzu
     harbor_control.h
     harbor_menu.cpp
     harbor_menu.h
+    harbor_stream_dialog.cpp
+    harbor_stream_dialog.h
     harbor_test_pad.cpp
     harbor_test_pad.h
     harbor_test_drivers.cpp

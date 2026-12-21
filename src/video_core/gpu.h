@@ -189,6 +189,9 @@ public:
     /// Tick pending requests within the GPU.
     void TickWork();
 
+    /// Gets a mutable reference to the owning Core::System
+    [[nodiscard]] Core::System& System();
+
     /// Gets a mutable reference to the Host1x interface
     [[nodiscard]] Host1x::Host1x& Host1x();
 

@@ -90,6 +90,8 @@
     <addaction name="separator"/>
     <addaction name="action_Configure"/>
     <addaction name="action_Configure_Current_Game"/>
+    <addaction name="separator"/>
+    <addaction name="action_Stream_To_Community_App"/>
    </widget>
    <widget class="QMenu" name="menu_View">
     <property name="title">
@@ -464,6 +466,14 @@
    </property>
    <property name="text">
     <string>Configure C&amp;urrent Game...</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::MenuRole::NoRole</enum>
+   </property>
+  </action>
+  <action name="action_Stream_To_Community_App">
+   <property name="text">
+    <string>Stream to &amp;Community App...</string>
    </property>
    <property name="menuRole">
     <enum>QAction::MenuRole::NoRole</enum>

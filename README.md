@@ -25,6 +25,19 @@ recognizes the affected code, including in PICO PARK 1.0.8. No game files
 are changed. Both players still need matching game updates and the current
 seven-digit lobby ID.
 
+## Live streaming to OpenPak Community App (OPST v1)
+
+Harbor can stream gameplay at **720p30** (H.264 Annex-B up to 2 Mbps + 48 kHz stereo S16LE PCM)
+over your local Wi-Fi/LAN to the OpenPak Community App, which bridges the stream over P2P WebRTC
+to up to 4 friends in a voice room.
+
+- Open **Emulation → Stream to Community App…** (or **Stream to Community App** from Harbor’s F1
+  console menu) to enable LAN streaming, view or regenerate the 6-digit pairing PIN, and see the
+  local LAN address.
+- Wire protocol: `OPST` v1 (`src/core/stream/opst_protocol.{h,cpp}`, `lan_streamer.{h,cpp}`),
+  UDP discovery on `24720`, TCP stream on `24721` (`TCP_NODELAY`) with HMAC-SHA256 challenge-response.
+- Verify locally with `cmake --build build/desktop --target harbor_stream_selftest && ./build/desktop/bin/harbor_stream_selftest`.
+
 ## Build
 
 ```

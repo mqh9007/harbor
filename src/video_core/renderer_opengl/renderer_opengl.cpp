@@ -17,8 +17,10 @@
 #include "common/assert.h"
 #include "common/logging.h"
 #include "common/settings.h"
+#include "core/core.h"
 #include "core/core_timing.h"
 #include "core/frontend/emu_window.h"
+#include "core/stream/lan_streamer.h"
 #include "video_core/host_screen.h"
 #include "video_core/capture.h"
 #include "video_core/present.h"
@@ -178,6 +180,7 @@ void RendererOpenGL::Composite(std::span<const Tegra::FramebufferConfig> framebu
         }
     }
     RenderScreenshot(framebuffers);
+    RenderLanStream(framebuffers);
 
     state_tracker.BindFramebuffer(0);
     blit_screen->DrawScreen(framebuffers, emu_window.GetFramebufferLayout(), false);
@@ -245,6 +248,28 @@ void RendererOpenGL::RenderScreenshot(std::span<const Tegra::FramebufferConfig> 
 
     renderer_settings.screenshot_complete_callback(true);
     renderer_settings.screenshot_requested = false;
+}
+
+void RendererOpenGL::RenderLanStream(std::span<const Tegra::FramebufferConfig> framebuffers) {
+    auto& streamer = gpu.System().GetLanStreamer();
+    if (!streamer.ShouldCaptureVideo() || framebuffers.empty()) {
+        return;
+    }
+
+    const auto stream_layers = Tegra::FilterLayerStack(
+        framebuffers, Service::Nvnflinger::LayerStackId::Default, lan_stream_layer_scratch);
+    if (stream_layers.empty()) {
+        return;
+    }
+
+    const auto& layout = VideoCore::Capture::Layout;
+    const std::size_t byte_size = static_cast<std::size_t>(layout.width) * layout.height * 4;
+    if (lan_stream_buffer.size() != byte_size) {
+        lan_stream_buffer.resize(byte_size);
+    }
+
+    RenderToBuffer(stream_layers, layout, lan_stream_buffer.data());
+    streamer.SubmitVideoFrameBGRA(lan_stream_buffer, layout.width, layout.height, true);
 }
 
 void RendererOpenGL::RenderAppletCaptureLayer(

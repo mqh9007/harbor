@@ -115,6 +115,10 @@ class RenderdocAPI;
 
 namespace Core {
 
+namespace Stream {
+class LanStreamer;
+}
+
 class CpuManager;
 class Debugger;
 class DeviceMemory;
@@ -463,6 +467,10 @@ public:
     /// Experimental NVN HLE interception and telemetry state.
     NvnHle& GetNvnHle();
     const NvnHle& GetNvnHle() const;
+
+    /// Harbor LAN live streamer (OPST v1, 720p30 H.264 + 48 kHz stereo PCM).
+    Stream::LanStreamer& GetLanStreamer();
+    const Stream::LanStreamer& GetLanStreamer() const;
 
     struct Impl;
     std::unique_ptr<Impl> impl;

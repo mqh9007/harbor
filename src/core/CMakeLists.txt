@@ -1246,6 +1246,10 @@ add_library(core STATIC
     memory/dmnt_cheat_vm.h
     online_speed_lock.cpp
     online_speed_lock.h
+    stream/lan_streamer.cpp
+    stream/lan_streamer.h
+    stream/opst_protocol.cpp
+    stream/opst_protocol.h
     perf_stats.cpp
     perf_stats.h
     reporter.cpp
@@ -1295,8 +1299,12 @@ else()
     endif()
 endif()
 
-target_include_directories(core PRIVATE ${OPUS_INCLUDE_DIRS})
-target_link_libraries(core PUBLIC common PRIVATE audio_core hid_core network video_core nx_tzdb tz)
+target_include_directories(core PRIVATE ${OPUS_INCLUDE_DIRS} ${FFmpeg_INCLUDE_DIR})
+target_link_libraries(core PUBLIC common PRIVATE audio_core hid_core network video_core nx_tzdb tz ${FFmpeg_LIBRARIES})
+target_link_options(core PRIVATE ${FFmpeg_LDFLAGS})
+if (WIN32)
+    target_link_libraries(core PRIVATE ws2_32 iphlpapi)
+endif()
 if (MSVC)
     target_link_libraries(core PRIVATE getopt)
 endif()
@@ -1384,4 +1392,11 @@ if (NOT ANDROID)
         ../tests/core/relay_selftest.cpp
         ../harbor_setup/vma_impl.cpp)
     target_link_libraries(harbor_relay_selftest PRIVATE core frontend_common video_core network)
+
+    add_executable(harbor_stream_selftest EXCLUDE_FROM_ALL
+        ../tests/core/lan_streamer.cpp
+        ../harbor_setup/vma_impl.cpp)
+    target_compile_definitions(harbor_stream_selftest PRIVATE HARBOR_STREAM_SELFTEST_MAIN=1)
+    set_source_files_properties(../harbor_setup/vma_impl.cpp PROPERTIES COMPILE_OPTIONS -w)
+    target_link_libraries(harbor_stream_selftest PRIVATE core frontend_common video_core ${FFmpeg_LIBRARIES})
 endif()

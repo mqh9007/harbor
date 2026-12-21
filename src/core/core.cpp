@@ -65,6 +65,7 @@
 #include "core/online_speed_lock.h"
 #include "core/perf_stats.h"
 #include "core/reporter.h"
+#include "core/stream/lan_streamer.h"
 #include "core/tools/freezer.h"
 #include "core/tools/renderdoc.h"
 #include "hid_core/hid_core.h"
@@ -525,6 +526,7 @@ struct System::Impl {
     /// Network instance
     Network::NetworkInstance network_instance;
     Core::NvnHle nvn_hle;
+    Core::Stream::LanStreamer lan_streamer;
     Core::SpeedLimiter speed_limiter;
     ExecuteProgramCallback execute_program_callback;
     ExitCallback exit_callback;
@@ -736,6 +738,14 @@ NvnHle& System::GetNvnHle() {
 
 const NvnHle& System::GetNvnHle() const {
     return impl->nvn_hle;
+}
+
+Stream::LanStreamer& System::GetLanStreamer() {
+    return impl->lan_streamer;
+}
+
+const Stream::LanStreamer& System::GetLanStreamer() const {
+    return impl->lan_streamer;
 }
 
 Tegra::GPU& System::GPU() {

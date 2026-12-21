@@ -376,6 +376,7 @@ private slots:
     void OnMenuRecentFile();
     void OnConfigure();
     void OnConfigureTas();
+    void OnOpenLanStreamDialog();
     void OnDecreaseVolume();
     void OnIncreaseVolume();
     void OnMute();

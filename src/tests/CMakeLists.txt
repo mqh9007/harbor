@@ -18,6 +18,7 @@ add_executable(tests
     common/unique_function.cpp
     core/core_timing.cpp
     core/hle_ipc_domain.cpp
+    core/lan_streamer.cpp
     core/nce_patcher_reach.cpp
     core/pico_park.cpp
     core/internal_network/network.cpp

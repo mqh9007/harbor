@@ -79,10 +79,12 @@ private:
                               const Layout::FramebufferLayout& layout, VkFormat format,
                               VkDeviceSize buffer_size);
     void RenderScreenshot(std::span<const Tegra::FramebufferConfig> framebuffers);
+    void RenderLanStream(std::span<const Tegra::FramebufferConfig> framebuffers);
     void RenderAppletCaptureLayer(std::span<const Tegra::FramebufferConfig> framebuffers);
 
     std::vector<Tegra::FramebufferConfig> applet_capture_layers;
     std::vector<Tegra::FramebufferConfig> screenshot_layer_scratch;
+    std::vector<Tegra::FramebufferConfig> lan_stream_layer_scratch;
 
     Tegra::MaxwellDeviceMemoryManager& device_memory;
     Tegra::GPU& gpu;
@@ -113,6 +115,8 @@ private:
     std::optional<TurboMode> turbo_mode;
 
     Frame applet_frame;
+    Frame lan_stream_frame;
+    vk::Buffer lan_stream_buffer;
 };
 
 } // namespace Vulkan

@@ -20,8 +20,10 @@
 #include <ranges>
 #include "common/scope_exit.h"
 #include "common/settings.h"
+#include "core/core.h"
 #include "core/core_timing.h"
 #include "core/frontend/graphics_context.h"
+#include "core/stream/lan_streamer.h"
 #include "video_core/capture.h"
 #include "video_core/gpu.h"
 #include "video_core/host_screen.h"
@@ -283,6 +285,7 @@ void RendererVulkan::Composite(std::span<const Tegra::FramebufferConfig> framebu
     }
 
     RenderScreenshot(framebuffers);
+    RenderLanStream(framebuffers);
     Frame* frame = present_manager.GetRenderFrame();
 
     scheduler.RequestOutsideRenderPassOperationContext();
@@ -389,6 +392,47 @@ void RendererVulkan::RenderScreenshot(std::span<const Tegra::FramebufferConfig> 
                 dst_buffer.Mapped().size());
     renderer_settings.screenshot_complete_callback(false);
     renderer_settings.screenshot_requested = false;
+}
+
+void RendererVulkan::RenderLanStream(std::span<const Tegra::FramebufferConfig> framebuffers) {
+    auto& streamer = gpu.System().GetLanStreamer();
+    if (!streamer.ShouldCaptureVideo() || framebuffers.empty()) {
+        return;
+    }
+
+    const auto stream_layers = Tegra::FilterLayerStack(
+        framebuffers, Service::Nvnflinger::LayerStackId::Default, lan_stream_layer_scratch);
+    if (stream_layers.empty()) {
+        return;
+    }
+
+    const auto& layout = VideoCore::Capture::Layout;
+    const VkDeviceSize buffer_size = static_cast<VkDeviceSize>(layout.width) * layout.height * 4;
+    constexpr VkFormat format = VK_FORMAT_B8G8R8A8_UNORM;
+
+    if (!lan_stream_frame.image) {
+        lan_stream_frame.image =
+            CreateWrappedImage(memory_allocator, VkExtent2D{layout.width, layout.height}, format);
+        lan_stream_frame.image_view = CreateWrappedImageView(device, lan_stream_frame.image, format);
+        lan_stream_frame.framebuffer =
+            blit_capture.CreateFramebuffer(device, layout, *lan_stream_frame.image_view, format);
+        lan_stream_buffer =
+            CreateWrappedBuffer(memory_allocator, buffer_size, MemoryUsage::Download);
+    }
+
+    blit_capture.DrawToFrame(device, rasterizer, &lan_stream_frame, stream_layers, layout, 1,
+                             format);
+
+    scheduler.RequestOutsideRenderPassOperationContext();
+    scheduler.Record([&](vk::CommandBuffer cmdbuf) {
+        DownloadColorImage(cmdbuf, *lan_stream_frame.image, *lan_stream_buffer,
+                           VkExtent3D{layout.width, layout.height, 1});
+    });
+
+    scheduler.Finish();
+    lan_stream_buffer.Invalidate();
+
+    streamer.SubmitVideoFrameBGRA(lan_stream_buffer.Mapped(), layout.width, layout.height, false);
 }
 
 std::vector<u8> RendererVulkan::GetAppletCaptureBuffer() {

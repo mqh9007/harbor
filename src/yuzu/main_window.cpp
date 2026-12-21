@@ -42,6 +42,8 @@
 #include "frontend_common/joycon_rails.h"
 #include "frontend_common/secret_store.h"
 #include "yuzu/harbor_console_menu.h"
+#include "yuzu/harbor_stream_dialog.h"
+#include "core/stream/lan_streamer.h"
 #include "harbor_control.h"
 #include "harbor_desktop.h"
 #include "harbor_setup/title_settings.h"
@@ -520,6 +522,9 @@ MainWindow::MainWindow(bool has_broken_vulkan)
     }
     game_list->PopulateAsync(UISettings::values.game_dirs, harbor_console || direct_game_launch);
 
+    // Load saved LAN streaming configuration (PIN, port, optional auto-enable).
+    HarborStreamDialog::LoadSavedConfig(QtCommon::system->GetLanStreamer());
+
     // Set up game list mode checkboxes.
     SetGameListMode(UISettings::values.game_list_mode.GetValue());
 
@@ -937,7 +942,16 @@ void MainWindow::HarborAddMenu() {
 
 /// Back up, restore or make a new console (the Harbor menu's Harbor pane and the harness): the
 /// console stops, the platform dialogs ask for the file and passphrase, the console starts again.
+void MainWindow::OnOpenLanStreamDialog() {
+    HarborStreamDialog dialog(this, QtCommon::system->GetLanStreamer());
+    dialog.exec();
+}
+
 void MainWindow::HarborConsoleAction(const std::string& name) {
+    if (name == "stream") {
+        OnOpenLanStreamDialog();
+        return;
+    }
     const auto while_stopped = [this](std::function<void()> change) {
         const bool was_running = emulation_running;
         ShutdownGame();
@@ -967,6 +981,9 @@ void MainWindow::HarborStopOpenPak() {
 }
 
 MainWindow::~MainWindow() {
+    if (QtCommon::system) {
+        QtCommon::system->GetLanStreamer().Stop();
+    }
     harbor_menu.reset();
     HarborStopOpenPak();
 
@@ -1945,6 +1962,7 @@ void MainWindow::ConnectMenuEvents() {
     connect_menu(ui->action_Restart, &MainWindow::OnRestartGame);
     connect_menu(ui->action_Configure, &MainWindow::OnConfigure);
     connect_menu(ui->action_Configure_Current_Game, &MainWindow::OnConfigurePerGame);
+    connect_menu(ui->action_Stream_To_Community_App, &MainWindow::OnOpenLanStreamDialog);
 
     // View
     connect_menu(ui->action_Fullscreen, &MainWindow::ToggleFullscreen);
@@ -2493,6 +2511,7 @@ void MainWindow::BootGame(const QString& filename, Service::AM::FrontendAppletPa
             std::filesystem::path{Common::U16StringFromBuffer(filename.utf16(), filename.size())}
                 .filename());
     }
+    QtCommon::system->GetLanStreamer().SetTitleName(title_name);
     const bool is_64bit = QtCommon::system->Kernel().ApplicationProcess()->Is64Bit();
     const auto instruction_set_suffix = is_64bit ? tr("(64-bit)") : tr("(32-bit)");
     title_name = tr("%1 %2", "%1 is the title name. %2 indicates if the title is 64-bit or 32-bit")
@@ -2659,6 +2678,7 @@ void MainWindow::OnEmulationStopped() {
     render_window->setAttribute(Qt::WA_Hover, false);
 
     UpdateWindowTitle();
+    QtCommon::system->GetLanStreamer().SetTitleName({});
 
     // Disable status bar updates
     status_bar_update_timer.stop();
@@ -4555,6 +4575,7 @@ void MainWindow::OnApplicationChanged(u64 program_id) {
     if (title_name.empty()) {
         title_name = fmt::format("{:016X}", program_id);
     }
+    QtCommon::system->GetLanStreamer().SetTitleName(title_name);
 
     if (const auto* process = QtCommon::system->Kernel().ApplicationProcess(); process != nullptr) {
         const auto instruction_set_suffix = process->Is64Bit() ? tr("(64-bit)") : tr("(32-bit)");
