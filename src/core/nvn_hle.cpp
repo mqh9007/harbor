@@ -198,17 +198,19 @@ std::optional<NvnHle::HookSlot> NvnHle::MatchProcName(std::string_view name) noe
     if (name == "nvnMemoryPoolFinalize") {
         return HookSlot::MemoryPoolFinalize;
     }
-    if (name == "nvnTextureInitialize") {
-        return HookSlot::TextureInitialize;
-    }
-    if (name == "nvnBufferInitialize") {
-        return HookSlot::BufferInitialize;
-    }
-    if (name == "nvnQueueSubmitCommands") {
-        return HookSlot::QueueSubmitCommands;
-    }
-    if (name == "nvnCommandBufferBeginRecording") {
-        return HookSlot::CommandBufferBeginRecording;
+    if (IsVerboseLogging()) {
+        if (name == "nvnTextureInitialize") {
+            return HookSlot::TextureInitialize;
+        }
+        if (name == "nvnBufferInitialize") {
+            return HookSlot::BufferInitialize;
+        }
+        if (name == "nvnQueueSubmitCommands") {
+            return HookSlot::QueueSubmitCommands;
+        }
+        if (name == "nvnCommandBufferBeginRecording") {
+            return HookSlot::CommandBufferBeginRecording;
+        }
     }
     return std::nullopt;
 }
@@ -316,6 +318,16 @@ bool NvnHle::TryPatchNso(Kernel::KProcess* process, Kernel::CodeSet& codeset, u3
     const auto found = FindExportedDynamicSymbol64(image, "nvnBootstrapLoader");
     if (!found) {
         return false;
+    }
+
+    // Keep trampoline and target-table host offsets 8-byte aligned inside codeset.memory
+    // (preserving head + zero_size == code_addr) so u32* instruction patching never hits
+    // unaligned accesses when an NSO's .data size is not a multiple of 8 bytes.
+    const size_t align_pad = (8 - (codeset.memory.size() & 7)) & 7;
+    if (align_pad != 0 && codeset.zero_size >= align_pad) {
+        codeset.memory.resize(codeset.memory.size() + align_pad, 0);
+        codeset.zero_offset += align_pad;
+        codeset.zero_size -= align_pad;
     }
 
     const u32 code_addr = image_size;
@@ -603,8 +615,11 @@ void NvnHle::HandlePost(Kernel::KThread* thread, HookSlot slot, std::span<u64, 8
 
         pool_init_total.fetch_add(1, std::memory_order_relaxed);
         const bool is_virtual = (b.flags & NvnMemoryPoolVirtual) != 0;
+        const bool is_page_aligned =
+            (b.memory & Core::Memory::YUZU_PAGEMASK) == 0 &&
+            (b.size & Core::Memory::YUZU_PAGEMASK) == 0;
         const bool is_cpu_no_access =
-            !is_virtual && b.memory != 0 && b.size != 0 &&
+            !is_virtual && is_page_aligned && b.memory != 0 && b.size != 0 &&
             ((b.flags & NvnMemoryPoolCpuAccessMask) == NvnMemoryPoolCpuNoAccess);
 
         PoolState prev_state{};

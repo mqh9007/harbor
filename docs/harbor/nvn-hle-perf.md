@@ -7,8 +7,8 @@ Summary of the runtime performance optimizations, HOME menu fixes, and desktop m
 - **Files:** `src/core/nvn_hle.{h,cpp}`, `src/core/loader/nso.cpp`, `src/core/hle/kernel/{code_set.h,k_process.cpp,svc.cpp}`, `src/core/memory.{h,cpp}`, `src/core/arm/nce/patcher.{h,cpp}`.
 - Hooks exported 64-bit `nvnBootstrapLoader` symbols via an appended trampoline + target-table page pair per `Kernel::KProcess*` (isolated across `qlaunch` and launched games).
 - Intercepts `nvnMemoryPoolBuilderSet*`, `nvnMemoryPoolInitialize`, and `nvnMemoryPoolFinalize` to track `NVN_MEMORY_POOL_FLAGS_CPU_NO_ACCESS` pools (`gpu_only`) and skip redundant host `mprotect` write-tracking page faults and CPU readback checks on GPU-only pools in `Core::Memory::Memory`.
-- Enabled by default; set `HARBOR_NVN_HLE=0` (or `false` / `off`) to disable, and `HARBOR_NVN_HLE_LOG=1` for verbose hook logging.
-- Under Dynarmic, the trampoline page keeps guest permission `Read` so Nintendo's `rtld` `CodeStatic` RX module scanner does not treat it as a separate NSO. Under ARM64 NCE (`HAS_NCE`), `Patcher` patches its hypercall SVCs in `PostData` mode (modules > 127 MiB are skipped) with host `Read|Execute` and guest `None`.
+- Enabled by default; set `HARBOR_NVN_HLE=0` (or `false` / `off`) to disable, and `HARBOR_NVN_HLE_LOG=1` for verbose hook logging and per-frame telemetry hooks (`nvnTextureInitialize`, `nvnBufferInitialize`, `nvnQueueSubmitCommands`, `nvnCommandBufferBeginRecording`).
+- Under Dynarmic, the trampoline page keeps guest permission `Read` so Nintendo's `rtld` `CodeStatic` RX module scanner does not treat it as a separate NSO. Under ARM64 NCE (`HAS_NCE`), `Patcher` patches its hypercall SVCs in `PostData` mode (modules > 127 MiB are skipped), and `KProcess::LoadModule` keeps guest `KPageTable` permission `None` before applying host `Read|Execute` (independent of `patch.size`) so `SetProcessMemoryPermission` never revokes `PROT_EXEC` to `PROT_NONE`.
 
 ## Load-Time, Shader Cache, VFS, and Crypto Optimizations
 

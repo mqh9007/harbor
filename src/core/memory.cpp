@@ -464,7 +464,8 @@ struct Memory::Impl {
     }
 
     void RegisterGpuOnlyRange(u64 vaddr, u64 size) {
-        if (vaddr == 0 || size == 0) {
+        if (vaddr == 0 || size == 0 || (vaddr & YUZU_PAGEMASK) != 0 ||
+            (size & YUZU_PAGEMASK) != 0) {
             return;
         }
         // Clear any stale rasterizer-cached protection from prior reuse of this VA range

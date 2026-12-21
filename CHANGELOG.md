@@ -3,6 +3,14 @@
 Only OpenPak's changes are listed; everything else is upstream Eden. `git log` stays the
 source of truth. Tags are `vX.Y.Z`; rc tags never build.
 
+## v0.4.2 — 2026-12-21
+
+- Fix Android ARM64 NCE boot hang affecting Splatoon 2, Splatoon 3, and other 64-bit NVN titles introduced in `v0.4.1` (`openpak/prds#699`):
+  - In `KProcess::LoadModule` (`src/core/hle/kernel/k_process.cpp`), keep `nvn_hle_code_segment` guest `KPageTable` permission `None` before applying host `Read|Execute` under NCE (and decouple it from `patch.size != 0`), preventing `SetProcessMemoryPermission` from revoking `PROT_READ | PROT_EXEC` back to `PROT_NONE` and trapping games in an infinite `SIGSEGV` loop on `nvnBootstrapLoader`.
+  - Gate per-frame diagnostic NVN hooks (`nvnTextureInitialize`, `nvnBufferInitialize`, `nvnQueueSubmitCommands`, `nvnCommandBufferBeginRecording`) behind `HARBOR_NVN_HLE_LOG=1`, keep trampoline host offsets 8-byte aligned inside `codeset.memory`, and guard `RegisterGpuOnlyRange` against non-page-aligned pool bounds (`src/core/nvn_hle.cpp`, `src/core/memory.cpp`, `docs/harbor/nvn-hle-perf.md`).
+- Add 720p30 OPST v1 LAN live streaming to the OpenPak Community App (`src/core/stream/`, `openpak/prds#686`).
+- Add Diablo II: Resurrected v1.0.35.0 built-in game server trust patch and normalize v1.0.34 build ID (`src/core/file_sys/openpak_builtin_patches.cpp`, `openpak/prds#678`).
+
 ## v0.4.1 — 2026-12-20
 
 - Remove unused `default_motion_panning_sensitivity` constant in `src/input_common/drivers/mouse.cpp` to fix Android NDK Clang `-Werror,-Wunused-const-variable`, shipping the complete 7-platform release (Linux x86_64/aarch64, Windows x86_64/arm64, macOS arm64, Android legacy/mainline) with all `v0.4.0` NVN HLE, load-time, HOME menu, and desktop mouse-to-stick/gyro changes (`openpak/prds#649`).
