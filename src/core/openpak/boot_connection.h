@@ -3,16 +3,16 @@
 
 // Harbor's connection to OpenPak, made by the host before the console boots.
 //
-// The data-file contract, under <user>/openpak/:
-//   server.json              {"website": "https://openpak.org", "console_server": "<address>"}
+// The data-file contract, under <user>/openpak-mqh9007/:
+//   server.json              {"website": "<configured HTTPS site>", "console_server": "<address>"}
 //   ca.pem                   the console-facing CA, kept only when its SHA-256 is the profile's
 //   network-profile.json     {"etag": ..., "profile": <the profile as the site sent it>}
 //   network-ceiling.json     the signed ceiling envelope, re-verified on every load
 //   network-ceiling-version  the highest ceiling version accepted (rollback guard)
 //
 // Run() is the one call a frontend makes, before Core::System::Load. It does the site check
-// (server.json's website, https only; the default site on an install that never connected), the
-// signed ceiling (pinned openpak.org origin) and the network profile fetched side by side, the CA
+// (the fixed HTTPS origin, regardless of any old server.json), the
+// signed ceiling and network profile fetched side by side, the CA
 // pin, and server.json written on the first connect. Offline, everything comes from the stored
 // files; an install that never connected stays offline (and every ceiling family fails closed)
 // until a boot that can reach the site. A background re-check runs every 6 h (+-10 %).

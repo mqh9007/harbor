@@ -145,7 +145,9 @@ std::optional<Stored> ReadStored() {
 
 void SetSite(std::string website) {
     std::lock_guard lock{g_site_mutex};
-    g_site = website.empty() ? std::string{DefaultSite} : std::move(website);
+    // Do not let an old server.json or environment select the public OpenPak service.
+    (void)website;
+    g_site = DefaultSite;
 }
 
 std::string Site() {
@@ -255,9 +257,8 @@ Profile BuiltIn(std::string const& platform) {
     if (platform == "switch") {
         p.suffixes = {".nintendo.net", ".nintendo.com", ".nintendo.co.jp", ".nintendowifi.net",
                       ".nintendo-europe.com"};
-        // The NAT check compares what two addresses observe of one console, so its second probe
-        // must not collapse onto the first the way the wildcard would collapse it.
-        p.overrides = {{"nncs2-lp1.n.n.srv.nintendo.net", "145.241.228.207"}};
+        // A public OpenPak NAT endpoint must never be inherited by this private build.
+        // A second private endpoint can be added in the server-supplied profile later.
     } else {
         p.suffixes = {".nintendowifi.net", ".gamespy.com", ".nintendo.net", ".openpak.org"};
     }
@@ -309,19 +310,19 @@ bool EnsureCA(Profile const& profile) {
     if (profile.ca_url.empty()) {
         return true;  // no CA section: nothing to pin
     }
+    auto const url = SplitHttpsUrl(profile.ca_url);
+    if (!url || url->first != DefaultSite) {
+        LOG_WARNING(WebService, "[OpenPak] network profile: CA origin is not the private website");
+        return false;
+    }
     if (CaMatchesPin(Platform::ReadFile(Platform::CaPath()), profile.ca_sha256)) {
         return true;  // the pinned bytes are already on disk
     }
-    auto const url = SplitHttpsUrl(profile.ca_url);
-    if (!url) {
-        LOG_WARNING(WebService, "[OpenPak] network profile: the CA address is not https");
-        return false;
-    }
-    httplib::Client client(url->first);
+    httplib::SSLClient client(WebsiteHost, 443);
     client.set_connection_timeout(5, 0);
     client.set_read_timeout(5, 0);
     client.set_follow_location(false);
-    Platform::ApplySystemCa(client);
+    Platform::ApplyWebsiteCa(client);
     auto const result = client.Get(url->second, ClientHeaders());
     if (!result || result->status != 200) {
         LOG_WARNING(WebService, "[OpenPak] network profile: could not download the CA from {}",
@@ -354,11 +355,11 @@ struct Fetched {
 
 // One GET of the profile, two seconds, no retries.
 Fetched GetProfile(std::string const& platform, std::string const& etag) {
-    httplib::Client client(Site());
+    httplib::SSLClient client(WebsiteHost, 443);
     client.set_connection_timeout(2, 0);
     client.set_read_timeout(2, 0);
     client.set_follow_location(false);
-    Platform::ApplySystemCa(client);
+    Platform::ApplyWebsiteCa(client);
     httplib::Headers headers = ClientHeaders();
     if (!etag.empty()) {
         headers.emplace("If-None-Match", etag);

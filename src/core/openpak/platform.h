@@ -20,7 +20,7 @@ class SSLClient;
 
 namespace OpenPak::Platform {
 
-// Set once by BootConnection::Run before any other call. `data_dir` is <user>/openpak and holds
+// Set once by BootConnection::Run before any other call. `data_dir` is <user>/openpak-mqh9007 and holds
 // Harbor's files (below); `cache_dir` holds regenerable data (BCAT datasets).
 void SetDirectories(std::filesystem::path data_dir, std::filesystem::path cache_dir);
 std::filesystem::path DataDir();
@@ -59,5 +59,8 @@ std::string StripSpaces(const std::string& s);
 // bundle on desktop Linux. Never the OpenPak CA.
 void ApplySystemCa(httplib::Client& client);
 void ApplySystemCa(httplib::SSLClient& client);
+
+// Only for the fixed website origin, not for guest/game or external CDN connections.
+void ApplyWebsiteCa(httplib::SSLClient& client);
 
 } // namespace OpenPak::Platform

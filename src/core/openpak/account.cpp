@@ -83,11 +83,11 @@ bool Keep(const Kept& kept) {
     return StoreSecret(SecretKey(), doc.dump());
 }
 
-std::unique_ptr<httplib::Client> Client() {
-    auto client = std::make_unique<httplib::Client>(NetworkProfile::Site());
+std::unique_ptr<httplib::SSLClient> Client() {
+    auto client = std::make_unique<httplib::SSLClient>(NetworkProfile::WebsiteHost, 443);
     client->set_connection_timeout(10);
     client->set_read_timeout(15);
-    Platform::ApplySystemCa(*client);
+    Platform::ApplyWebsiteCa(*client);
     httplib::Headers headers{{"Accept", "application/json"}};
     if (std::string header = Platform::ClientHeader(); !header.empty()) {
         headers.emplace("X-OpenPak-Client", std::move(header));

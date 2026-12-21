@@ -73,7 +73,7 @@ struct Result {
 // ---------------------------------------------------------------------------------------------
 // The ceiling (docs/signed-ceiling.md): per platform, the domain families this client may redirect
 // at all. It is a file signed with an Ed25519 key that never touches the server, fetched from the
-// pinned openpak.org origin at boot and cached; the compiled-in list below is only the first-boot
+// configured HTTPS site at boot and cached; the compiled-in list below is only the first-boot
 // fallback, used while no verified ceiling has ever been cached, and is never updated again.
 // The profile chooses within the ceiling: a name outside it is dropped, individually and logged,
 // never the whole profile.
@@ -162,8 +162,8 @@ CeilingDecision DecideCeiling(std::optional<std::string> const& cached,
                               std::optional<std::string> const& fetched,
                               long long highest_accepted, std::vector<PinnedKey> const& keys);
 
-// GET https://openpak.org/api/v1/network/ceiling: the pinned origin, public TLS trust only (never
-// OPENPAK_API, the OpenPak CA or a URL from the profile), two seconds, one attempt. The body
+// GET the signed ceiling from the configured HTTPS site using the website's platform trust roots,
+// never the gaming CA or a URL from the profile. Two seconds, one attempt. The body
 // exactly as received, or nothing.
 std::optional<std::string> FetchCeilingEnvelope();
 
@@ -200,9 +200,9 @@ std::vector<std::string> FilterToCeiling(Profile& profile, std::vector<std::stri
 std::string EffectiveDigest(Profile const& profile);
 
 // ---------------------------------------------------------------------------------------------
-// The site the profile and the CA are fetched from: server.json's website, https only. The
-// ceiling never comes from here (it is always the pinned openpak.org origin).
-inline constexpr char const* DefaultSite = "https://openpak.org";
+// The website and ceiling use the same pinned HTTPS origin.
+inline constexpr char const* DefaultSite = "https://mqh9007.ggff.net";
+inline constexpr char const* WebsiteHost = "mqh9007.ggff.net";
 void SetSite(std::string website);
 std::string Site();
 
@@ -290,7 +290,7 @@ bool IsNever(std::string const& host);
 // True when a stored or fetched profile is applied, rather than the built-in list or nothing.
 bool Loaded();
 
-// Downloads profile.ca_url (https only) over public TLS and keeps it only when the SHA-256
+// Downloads profile.ca_url (https only) over the pinned website TLS and keeps it only when the SHA-256
 // matches ca_sha256, written atomically to ca.pem. Nothing is downloaded when ca.pem already
 // hashes to ca_sha256. A failure is a log line and false; the stored CA, or none, stays.
 bool EnsureCA(Profile const& profile);

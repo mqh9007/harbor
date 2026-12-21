@@ -7,7 +7,7 @@
 //       The signed ceiling (good and bad signatures, rollback), RedirectFor's precedence, the
 //       fail-closed families, the CA pin (a mismatch is never written), the log redaction and
 //       Save Data Cloud (the archive list, DataInfo's layout, the olsc daemon settings file).
-//       --online also pins the public CA with a wrong digest against openpak.org (read-only).
+//       --online also checks a wrong CA digest against the private website (read-only).
 //       Prints "selftest: all checks passed" and exits 0, or names the failed check and exits 1.
 //
 //   harbor-openpak-check boot
@@ -122,7 +122,7 @@ void CeilingChecks(const std::vector<np::PinnedKey>& keys) {
     Check(np::PinnedKeys().size() == 1 &&
               np::PinnedKeys()[0].keyid ==
                   "36e8bcdd93c2c1a1d7e5d87bbba05a7a4f97882131cf6878f1c053a25a377fe4",
-          "the production key is pinned under its keyid");
+          "the deployment ceiling key is pinned under its keyid");
 
     const std::string payload = Payload(3, R"(".nintendo.net",".nintendo.com",".klei.com")");
     const std::string good = Envelope(payload, Sign(payload), keys[0].keyid);
@@ -240,8 +240,8 @@ void RedirectChecks() {
     np::Apply(built_in);
     Check(c("nncs2-lp1.n.n.srv.nintendo.net") == np::GuestNameKind::Redirect &&
               np::RedirectFor("nncs2-lp1.n.n.srv.nintendo.net", "198.51.100.1") ==
-                  "145.241.228.207",
-          "the built-in profile keeps the NAT check's second address");
+                  "198.51.100.1",
+          "the built-in private profile does not inherit a public NAT address");
     Check(c("accounts.nintendo.com") == np::GuestNameKind::Redirect,
           "the built-in profile redirects the Nintendo families to the console server");
 }
@@ -273,8 +273,8 @@ void CaChecks(bool online) {
 
     if (online) {
         np::Profile wrong = profile;
-        wrong.ca_url = "https://openpak.org/api/v1/network/ca.pem";
-        Check(!np::EnsureCA(wrong), "the public CA under a wrong digest is refused (online)");
+        wrong.ca_url = std::string{np::DefaultSite} + "/api/v1/network/ca.pem";
+        Check(!np::EnsureCA(wrong), "the private gaming CA under a wrong digest is refused (online)");
         Check(OpenPak::Platform::ReadFile(OpenPak::Platform::CaPath()) == pem,
               "and ca.pem is not overwritten (online)");
     }
@@ -1419,7 +1419,7 @@ public:
             }
             return std::nullopt;
         }
-        return key == "legacy" ? std::optional<std::string>{"old"} : std::nullopt;
+        return key == "meituan-private-legacy" ? std::optional<std::string>{"old"} : std::nullopt;
     }
     bool Store(std::string_view key, std::string_view) override {
         stored.emplace_back(key);

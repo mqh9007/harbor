@@ -59,7 +59,8 @@ bool SecretStoreDecided() {
     return s.decided || s.store != nullptr;
 }
 
-std::optional<std::string> LoadHostSecret(std::string_view key, bool* unreadable) {
+std::optional<std::string> LoadHostSecret(std::string_view original_key, bool* unreadable) {
+    const std::string key = "meituan-private-" + std::string{original_key};
     if (const auto store = Store()) {
         return store->Load(key, unreadable);
     }
@@ -69,7 +70,8 @@ std::optional<std::string> LoadHostSecret(std::string_view key, bool* unreadable
     return it != s.memory.end() ? std::optional{it->second} : std::nullopt;
 }
 
-bool StoreHostSecret(std::string_view key, std::string_view secret) {
+bool StoreHostSecret(std::string_view original_key, std::string_view secret) {
+    const std::string key = "meituan-private-" + std::string{original_key};
     if (const auto store = Store()) {
         return store->Store(key, secret);
     }
@@ -84,7 +86,8 @@ bool StoreHostSecret(std::string_view key, std::string_view secret) {
     return true;
 }
 
-void EraseHostSecret(std::string_view key) {
+void EraseHostSecret(std::string_view original_key) {
+    const std::string key = "meituan-private-" + std::string{original_key};
     if (const auto store = Store()) {
         store->Erase(key);
         return;

@@ -5,7 +5,6 @@
 // OpenPakConfig, OpenPakBoot and the boot half of OpenPakNetworkProfile.
 
 #include <chrono>
-#include <cstdlib>
 #include <mutex>
 
 #include <fmt/format.h>
@@ -35,11 +34,6 @@ struct Boot {
 Boot& Get() {
     static Boot boot;
     return boot;
-}
-
-std::string Env(const char* name) {
-    const char* value = std::getenv(name);
-    return value != nullptr ? Platform::StripSpaces(value) : std::string{};
 }
 
 /// An https:// address without a trailing slash; a bare host gets https:// in front. The site
@@ -104,9 +98,6 @@ bool WriteServerJson(const std::string& website, const std::string& console_serv
 /// the site may sit behind a CDN, and the guest's resolver answers with literal addresses only.
 /// Called with the boot mutex held.
 std::string ConsoleServerLocked(const Boot& boot, const NetworkProfile::Profile& profile) {
-    if (std::string env = Env("OPENPAK_SERVER"); !env.empty()) {
-        return env;
-    }
     if (!profile.server_address.empty()) {
         return profile.server_address;
     }
@@ -132,19 +123,13 @@ BootResult Run(const std::filesystem::path& user_dir) {
 
     BootResult& out = boot.result;
     try {
-        Platform::SetDirectories(user_dir / "openpak", user_dir / "cache" / "openpak");
+        Platform::SetDirectories(user_dir / "openpak-mqh9007", user_dir / "cache" / "openpak-mqh9007");
         Platform::SetClient("harbor", Common::g_build_version);
 
-        // The site check: the saved site, else (an install that never connected) the default.
+        // This build is tied to this deployment's HTTPS origin.
         const Saved saved = ReadServerJson();
-        std::string website = Normalise(Env("OPENPAK_WEBSITE"));
-        if (website.empty()) {
-            website = saved.website;
-        }
-        const bool first_connect = website.empty();
-        if (first_connect) {
-            website = NetworkProfile::DefaultSite;
-        }
+        const std::string website = NetworkProfile::DefaultSite;
+        const bool first_connect = saved.website != website;
         boot.website = website;
         boot.saved_console_server = saved.console_server;
         out.website = website;

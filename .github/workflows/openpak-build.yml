@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 tobagin
+# SPDX-License-Identifier: AGPL-3.0-only
+
+name: OpenPak Windows Build
+
+on:
+  push:
+    branches:
+      - codex/openpak-build-config
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    name: Build Windows packages
+    uses: ./.github/workflows/harbor-build.yml
+    with:
+      tag: openpak-${{ github.run_number }}
+      ref: ${{ github.sha }}
+      version: openpak-${{ github.run_number }}
+      dry_run: true
+      platforms: windows

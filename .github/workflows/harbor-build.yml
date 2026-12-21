@@ -17,9 +17,9 @@
 # - macOS builds natively on macos-26 (arm64, deployment target 15.0) with static bundled Qt6, SDL3,
 #   FFmpeg, OpenSSL, sirit, and bundled MoltenVK, then packages an ad-hoc signed Harbor.app DMG
 #   (with otool -L leak audit, SHA-256, and build manifest) via scripts/harbor/bundle-macos.sh.
-# - Nothing goes through workflow artifacts (the organisation's artifact quota): each job attaches
+# - Release builds skip workflow artifacts: each job attaches
 #   its files to the release itself, through softprops/action-gh-release.
-# - dry_run: every leg builds, nothing is signed with the release key and nothing is attached.
+# - dry_run: every leg builds and uploads test artifacts; no release signing or release attachment.
 name: Build
 
 on:
@@ -43,7 +43,7 @@ on:
         type: boolean
         default: false
       dry_run:
-        description: 'Build everything; no signing, nothing attached to a release'
+        description: 'Build selected platforms and upload test artifacts; no release signing or attachment'
         required: false
         type: boolean
         default: false
@@ -189,6 +189,19 @@ jobs:
           fail_on_unmatched_files: true
           overwrite_files: true
 
+      - name: Upload test build artifact
+        if: ${{ inputs.dry_run }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: harbor-linux-${{ matrix.arch }}
+          path: |
+            ${{ env.ASSET }}
+            ${{ env.SHA_ASSET }}
+            ${{ env.MANIFEST_ASSET }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
   windows:
     name: Build windows ${{ matrix.arch }}
     if: inputs.platforms == 'all' || contains(inputs.platforms, 'windows')
@@ -329,6 +342,19 @@ jobs:
           fail_on_unmatched_files: true
           overwrite_files: true
 
+      - name: Upload test build artifact
+        if: ${{ inputs.dry_run }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: harbor-windows-${{ matrix.arch }}
+          path: |
+            ${{ env.ASSET }}
+            ${{ env.SHA_ASSET }}
+            ${{ env.MANIFEST_ASSET }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
   macos:
     name: Build macos
     if: inputs.platforms == 'all' || contains(inputs.platforms, 'macos')
@@ -424,6 +450,19 @@ jobs:
             ${{ env.MANIFEST_ASSET }}
           fail_on_unmatched_files: true
           overwrite_files: true
+
+      - name: Upload test build artifact
+        if: ${{ inputs.dry_run }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: harbor-macos-arm64
+          path: |
+            ${{ env.ASSET }}
+            ${{ env.SHA_ASSET }}
+            ${{ env.MANIFEST_ASSET }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
 
   android:
     name: Build ${{ matrix.flavor }}
@@ -548,6 +587,18 @@ jobs:
             ${{ env.SHA_ASSET }}
           fail_on_unmatched_files: true
           overwrite_files: true
+
+      - name: Upload test build artifact
+        if: ${{ inputs.dry_run }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: harbor-android-${{ matrix.flavor }}
+          path: |
+            ${{ env.ASSET }}
+            ${{ env.SHA_ASSET }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
 
       - name: Remove the signing key
         if: always()

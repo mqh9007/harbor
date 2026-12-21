@@ -231,4 +231,17 @@ void ApplySystemCa(httplib::SSLClient& client) {
     ApplyRoots(client);
 }
 
+void ApplyWebsiteCa(httplib::SSLClient& client) {
+#if defined(_WIN32)
+    // Keep cpp-httplib's Windows system-root loading; the bundled OpenSSL CA store is not the
+    // Windows trust store used to validate the public website certificate.
+#else
+    // Use the platform roots for this publicly trusted website certificate.
+    ApplyRoots(client);
+#endif
+    // State the security requirements explicitly instead of relying on cpp-httplib defaults.
+    client.enable_server_certificate_verification(true);
+    client.enable_server_hostname_verification(true);
+}
+
 } // namespace OpenPak::Platform

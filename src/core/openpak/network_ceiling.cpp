@@ -34,9 +34,8 @@ namespace OpenPak::NetworkProfile {
 
 namespace {
 
-// The pinned origin. Never OPENPAK_API: a local stack may serve profiles, but only openpak.org
-// serves the ceiling that bounds them.
-constexpr char const* kCeilingOrigin = "https://openpak.org";
+// The private network owns both the profile and its signed redirect ceiling.
+constexpr char const* kCeilingOrigin = DefaultSite;
 constexpr char const* kCeilingPath = "/api/v1/network/ceiling";
 
 std::filesystem::path CeilingPath() {
@@ -189,7 +188,7 @@ PinnedKey MakePinnedKey(std::array<unsigned char, 32> const& raw) {
 }
 
 std::vector<PinnedKey> const& PinnedKeys() {
-    // keyid 36e8bcdd93c2c1a1d7e5d87bbba05a7a4f97882131cf6878f1c053a25a377fe4
+    // Deployment ceiling signing key; keyid is SHA-256 of the raw Ed25519 public key.
     static const std::vector<PinnedKey> keys = {
         MakePinnedKey({0x0f, 0xd2, 0xa2, 0x66, 0x08, 0x68, 0xe5, 0x3d, 0x20, 0xfc, 0x81,
                        0x1e, 0x3f, 0x15, 0x71, 0x0c, 0xb1, 0xad, 0x15, 0x7b, 0xa7, 0xda,
@@ -472,7 +471,7 @@ CeilingDecision DecideCeiling(std::optional<std::string> const& cached,
     }
 
     if (!fetched) {
-        out.result.error = cache_error.empty() ? "no answer from openpak.org" : cache_error;
+        out.result.error = cache_error.empty() ? "no answer from the configured website" : cache_error;
         return out;
     }
     std::string error;
@@ -495,12 +494,11 @@ CeilingDecision DecideCeiling(std::optional<std::string> const& cached,
 }
 
 std::optional<std::string> FetchCeilingEnvelope() {
-    httplib::Client client(kCeilingOrigin);
+    httplib::SSLClient client(WebsiteHost, 443);
     client.set_connection_timeout(2, 0);
     client.set_read_timeout(2, 0);
     client.set_follow_location(false);
-    // Public roots only: ApplySystemCa is the system store, never the OpenPak CA.
-    Platform::ApplySystemCa(client);
+    Platform::ApplyWebsiteCa(client);
     httplib::Headers headers;
     if (std::string header = Platform::ClientHeader(); !header.empty()) {
         headers.emplace("X-OpenPak-Client", std::move(header));

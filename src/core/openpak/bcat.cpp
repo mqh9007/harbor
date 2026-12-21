@@ -84,6 +84,18 @@ std::unique_ptr<httplib::Client> ClientFor(const std::string& base) {
     return client;
 }
 
+std::unique_ptr<httplib::SSLClient> WebsiteClient() {
+    auto client = std::make_unique<httplib::SSLClient>(NetworkProfile::WebsiteHost, 443);
+    client->set_connection_timeout(10);
+    client->set_read_timeout(10);
+    client->set_follow_location(false);
+    Platform::ApplyWebsiteCa(*client);
+    if (std::string header = Platform::ClientHeader(); !header.empty()) {
+        client->set_default_headers({{"X-OpenPak-Client", std::move(header)}});
+    }
+    return client;
+}
+
 /// GET a URL that is either a path on the website or absolute. Nothing on any failure.
 std::optional<std::string> Download(const std::string& url) {
     std::string base = NetworkProfile::Site();
@@ -93,7 +105,8 @@ std::optional<std::string> Download(const std::string& url) {
         base = url.substr(0, path_at);
         path = path_at == std::string::npos ? "/" : url.substr(path_at);
     }
-    const auto result = ClientFor(base)->Get(path);
+    const auto result = base == NetworkProfile::DefaultSite ? WebsiteClient()->Get(path)
+                                                           : ClientFor(base)->Get(path);
     if (!result || result->status != 200) {
         return std::nullopt;
     }
@@ -180,7 +193,7 @@ Result Fetch(std::uint64_t title_id) {
     const std::string title = fmt::format("{:016x}", title_id);
 
     try {
-        const auto reply = ClientFor(NetworkProfile::Site())
+        const auto reply = WebsiteClient()
                                ->Get(fmt::format("/api/emulator/v1/bcat/titles/{}", title));
         if (!reply) {
             return FromCache(title);
