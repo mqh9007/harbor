@@ -22,3 +22,4 @@ jobs:
       version: openpak-${{ github.run_number }}
       dry_run: true
       platforms: windows
+      windows_x64_only: true

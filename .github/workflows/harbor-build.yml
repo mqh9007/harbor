@@ -52,6 +52,11 @@ on:
         required: false
         type: string
         default: 'all'
+      windows_x64_only:
+        description: 'Skip the Windows ARM64 job when building Windows'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -205,18 +210,12 @@ jobs:
   windows:
     name: Build windows ${{ matrix.arch }}
     if: inputs.platforms == 'all' || contains(inputs.platforms, 'windows')
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'windows-11-arm' || 'windows-latest' }}
     timeout-minutes: 360
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - arch: x86_64
-            runner: windows-latest
-            msvc_arch: x64
-          - arch: arm64
-            runner: windows-11-arm
-            msvc_arch: arm64
+        arch: ${{ fromJSON(inputs.windows_x64_only && '["x86_64"]' || '["x86_64","arm64"]') }}
     env:
       ARCH: ${{ matrix.arch }}
       CCACHE_DIR: ${{ github.workspace }}\.ccache
@@ -246,7 +245,7 @@ jobs:
       - name: MSVC environment
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
         with:
-          arch: ${{ matrix.msvc_arch }}
+          arch: ${{ matrix.arch == 'arm64' && 'arm64' || 'x64' }}
 
       - name: Install Ninja and ccache
         shell: pwsh
