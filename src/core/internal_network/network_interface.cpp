@@ -228,7 +228,30 @@ std::vector<Network::NetworkInterface> GetAvailableNetworkInterfaces() {
 // first listed interface won, which on a phone running a VPN (ZeroTier) is the VPN's, and online
 // games then gave their peers an address the traffic never came from.
 static std::optional<u32> DefaultRouteAddress() {
-#if defined(__linux__) || defined(__ANDROID__)
+#if defined(_WIN32)
+    MIB_IPFORWARDROW route{};
+    if (GetBestRoute(htonl(0x01010101), 0, &route) != NO_ERROR) {
+        return std::nullopt;
+    }
+    ULONG size = 0;
+    constexpr ULONG flags = GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
+    if (GetAdaptersAddresses(AF_INET, flags, nullptr, nullptr, &size) != ERROR_BUFFER_OVERFLOW) {
+        return std::nullopt;
+    }
+    std::vector<u8> buffer(size);
+    auto* adapters = reinterpret_cast<PIP_ADAPTER_ADDRESSES>(buffer.data());
+    if (GetAdaptersAddresses(AF_INET, flags, nullptr, adapters, &size) != NO_ERROR) {
+        return std::nullopt;
+    }
+    for (auto* adapter = adapters; adapter; adapter = adapter->Next) {
+        if (adapter->IfIndex == route.dwForwardIfIndex && adapter->OperStatus == IfOperStatusUp &&
+            adapter->FirstUnicastAddress && adapter->FirstUnicastAddress->Address.lpSockaddr) {
+            return reinterpret_cast<sockaddr_in*>(
+                       adapter->FirstUnicastAddress->Address.lpSockaddr)->sin_addr.s_addr;
+        }
+    }
+    return std::nullopt;
+#elif defined(__linux__) || defined(__ANDROID__)
     const int fd = ::socket(AF_INET, SOCK_DGRAM, 0);
     if (fd < 0) {
         return std::nullopt;
@@ -247,7 +270,7 @@ static std::optional<u32> DefaultRouteAddress() {
     }
     return local.sin_addr.s_addr;
 #else
-    return std::nullopt; // ponytail: Windows/FreeBSD keep the first interface; same trick works there
+    return std::nullopt;
 #endif
 }
 

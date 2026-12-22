@@ -257,8 +257,8 @@ Profile BuiltIn(std::string const& platform) {
     if (platform == "switch") {
         p.suffixes = {".nintendo.net", ".nintendo.com", ".nintendo.co.jp", ".nintendowifi.net",
                       ".nintendo-europe.com"};
-        // A public OpenPak NAT endpoint must never be inherited by this private build.
-        // A second private endpoint can be added in the server-supplied profile later.
+        // Keep the NAT detection endpoints distinct even before a server profile is available.
+        p.overrides = {{"nncs2-lp1.n.n.srv.nintendo.net", "15.165.238.54"}};
     } else {
         p.suffixes = {".nintendowifi.net", ".gamespy.com", ".nintendo.net", ".openpak.org"};
     }
