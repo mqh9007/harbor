@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 tobagin
+# SPDX-License-Identifier: AGPL-3.0-only
+
+name: OpenPak macOS Build
+
+on:
+  push:
+    branches:
+      - codex/openpak-macos-build
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    name: Build macOS package
+    uses: ./.github/workflows/harbor-build.yml
+    with:
+      tag: openpak-macos-${{ github.run_number }}
+      ref: ${{ github.sha }}
+      version: openpak-macos-${{ github.run_number }}
+      dry_run: true
+      platforms: macos
